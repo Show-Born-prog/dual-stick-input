@@ -1,0 +1,28 @@
+# .NET build output and local SDK state
+**/bin/
+**/obj/
+**/TestResults/
+.dotnet-cli/
+artifacts/
+**/smoke-results/
+
+# IDE / OS generated files
+.vs/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# Local secrets (never commit)
+.env
+.env.*
+!.env.example
+*.pfx
+*.pem
+*.key
+
+# Local profile captures from USB diagnosis
+/docs/device-trace-*/confirmed-profile-before-normal-launch.json
+
+# Downloaded archive; keep the verified SDL3 DLL and license
+third-party/SDL3/*.zip

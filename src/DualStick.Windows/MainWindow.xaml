@@ -1,0 +1,56 @@
+<Window x:Class="DualStick.Windows.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ Title="DualStick — USB試作品" Width="1120" Height="820" MinWidth="820" MinHeight="620" Background="#F2F5F4" FontFamily="Yu Gothic UI" FontSize="14" WindowStartupLocation="CenterScreen">
+ <Window.Resources>
+  <Style TargetType="Button"><Setter Property="Padding" Value="16,9"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#CCD8D3"/></Style>
+  <Style TargetType="TextBox"><Setter Property="Padding" Value="6"/></Style>
+  <Style TargetType="ComboBox"><Setter Property="Padding" Value="6"/></Style>
+  <Style TargetType="DataGrid"><Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="CanUserAddRows" Value="False"/><Setter Property="CanUserDeleteRows" Value="False"/><Setter Property="RowHeight" Value="34"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#E3EAE7"/></Style>
+ </Window.Resources>
+ <Grid Margin="24">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <StackPanel Margin="0,0,0,16"><TextBlock Text="DualStick" FontSize="30" FontWeight="Bold" Foreground="#164B40"/><TextBlock Text="USB Pro Controller ・ Google日本語入力用の比較試作品" Foreground="#556B63"/></StackPanel>
+  <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="16" Margin="0,0,0,16">
+   <StackPanel><TextBlock x:Name="StateText" Text="起動中" FontSize="21" FontWeight="SemiBold"/><TextBlock x:Name="ErrorText" Foreground="#B33B2E" TextWrapping="Wrap" Margin="0,4,0,4"/>
+    <WrapPanel Margin="0,8,0,0"><Button Content="入力開始を予約" Click="Start_Click" Background="#CBEEDF"/><Button Content="停止 / キー解放" Click="Pause_Click"/><CheckBox x:Name="HudCheck" Content="HUDを表示" IsChecked="True" VerticalAlignment="Center" Checked="Hud_Changed" Unchecked="Hud_Changed"/></WrapPanel>
+    <TextBlock Text="開始予約後、ATCの入力欄をクリック。左右を中央へ戻し、全ボタンを離してください。入力先の変更時は保留を破棄し、中立確認後に自動復帰します。" TextWrapping="Wrap" Foreground="#556B63" Margin="0,9,0,0"/>
+   </StackPanel>
+  </Border>
+  <TabControl Grid.Row="2" Background="White" BorderBrush="#D5DFDA">
+   <TabItem Header="入力・診断"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+    <TextBlock x:Name="DeviceText" FontSize="19" FontWeight="SemiBold"/>
+    <TextBlock x:Name="AxesText" FontFamily="Consolas" FontSize="17" Margin="0,12,0,4"/>
+    <TextBlock x:Name="ButtonsText" FontSize="17" Margin="0,0,0,10" TextWrapping="Wrap"/>
+    <TextBlock x:Name="DeviceDetails" Foreground="#556B63" TextWrapping="Wrap"/>
+    <Separator Margin="0,18,0,18"/>
+    <TextBlock Text="比較する操作（適用すると停止します）" FontWeight="SemiBold"/>
+    <WrapPanel Margin="0,10,0,8"><ComboBox x:Name="ModeCombo" Width="220" Margin="0,0,12,0"/><ComboBox x:Name="HoldCombo" Width="240"/><Button Content="方式を適用" Click="Mode_Click" Margin="12,0,0,0"/></WrapPanel>
+    <WrapPanel Margin="0,3,0,4"><TextBlock Text="B方式を設定するレイヤー" VerticalAlignment="Center"/><ComboBox x:Name="BehaviorLayerCombo" Width="160" Margin="8,0,20,0" SelectionChanged="BehaviorLayer_Changed"/><CheckBox x:Name="RightOnlyCheck" Content="右だけでグループを使用" VerticalAlignment="Center"/><ComboBox x:Name="RightOnlyGroupCombo" Width="180" Margin="8,0,0,0"/></WrapPanel>
+    <WrapPanel Margin="0,3,0,8"><CheckBox x:Name="LeftOnlyCheck" Content="左だけで中央文字を入力" VerticalAlignment="Center" Margin="0,0,22,0"/><CheckBox x:Name="GroupButtonCenterCheck" Content="グループボタンだけを押して離すと中央文字を入力" VerticalAlignment="Center"/></WrapPanel>
+    <TextBlock x:Name="CurrentText" FontSize="19" Margin="0,16,0,10"/>
+    <TextBlock x:Name="OutputText" TextWrapping="Wrap"/>
+    <TextBlock x:Name="QuickGuide" TextWrapping="Wrap" Margin="0,18,0,10"/>
+    <TextBlock Text="暫定配列です。確定方式・配列・中央ボタン・保持方式は試用後に調整します。かなの選択確定とIMEの変換確定は別操作です。" TextWrapping="Wrap" Foreground="#556B63"/>
+   </StackPanel></ScrollViewer></TabItem>
+   <TabItem Header="配列・ボタン"><Grid Margin="16">
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel><WrapPanel><TextBlock Text="編集する入力レイヤー" VerticalAlignment="Center" FontWeight="SemiBold"/><ComboBox x:Name="EditLayerCombo" Width="180" Margin="12,0,0,8" SelectionChanged="EditLayer_Changed"/></WrapPanel><TextBlock Text="かな・英字それぞれの左方向、グループ名、各セル、ボタン割当を編集できます。編集内容は「配列を適用して保存」で反映。停止 / 再開だけは両レイヤー共通です。" TextWrapping="Wrap" Margin="0,0,0,10"/></StackPanel>
+    <TabControl Grid.Row="1"><TabItem Header="右8方向＋中央"><DataGrid x:Name="SlotsGrid"/></TabItem><TabItem Header="左8方向"><DataGrid x:Name="LeftGrid"/></TabItem><TabItem Header="ボタン"><DataGrid x:Name="ButtonsGrid"/></TabItem></TabControl>
+    <WrapPanel Grid.Row="2" Margin="0,12,0,0"><Button Content="配列を適用して保存" Click="Save_Click"/><Button Content="変更を取り消す" Click="Revert_Click"/><Button Content="暫定配列を読み込む" Click="Default_Click"/></WrapPanel>
+   </Grid></TabItem>
+   <TabItem Header="補正・詳細"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
+    <TextBlock Text="しきい値（0～1）・方向境界の余裕（度）" FontWeight="SemiBold"/>
+    <WrapPanel Margin="0,10,0,16"><StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="作動半径"/><TextBox x:Name="EngageBox"/></StackPanel><StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="中央復帰半径"/><TextBox x:Name="ReleaseBox"/></StackPanel><StackPanel Width="160"><TextBlock Text="角度の余裕"/><TextBox x:Name="AngleBox"/></StackPanel></WrapPanel>
+    <TextBlock Text="中央復帰半径 ＜ 作動半径、角度は0以上22.5未満。調整前に診断の静止軸値を確認してください。" TextWrapping="Wrap"/>
+    <Button Content="補正を適用して保存" Click="Threshold_Click" HorizontalAlignment="Left" Margin="0,12,0,20"/>
+    <TextBlock Text="HUD表示" FontWeight="SemiBold"/>
+    <TextBlock Text="HUD上端をドラッグして移動できます。透明度は25～100%。位置と透明度は再起動後も復元します。" TextWrapping="Wrap" Margin="0,5,0,8"/>
+    <WrapPanel Margin="0,0,0,18"><Button Content="右下" Click="HudRight_Click"/><Button Content="左下" Click="HudLeft_Click"/><TextBlock Text="透明度" VerticalAlignment="Center" Margin="10,0,7,0"/><Slider x:Name="HudOpacitySlider" Minimum="25" Maximum="100" Width="190" TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center"/><Button Content="HUD表示を保存" Click="HudSettings_Click" Margin="12,0,0,0"/></WrapPanel>
+    <TextBlock Text="JSONプロファイル（高度な編集）" FontWeight="SemiBold"/><TextBlock x:Name="PathText" TextWrapping="Wrap" Margin="0,5,0,8"/>
+    <TextBox x:Name="JsonBox" Height="190" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
+    <WrapPanel Margin="0,12,0,12"><Button Content="現在の設定を表示" Click="JsonRefresh_Click"/><Button Content="JSONを適用して保存" Click="JsonApply_Click"/></WrapPanel>
+    <TextBlock Text="通常の割当、グループ名、文字変換は配列タブを使用できます。JSONではグループ追加や単発キー列の定義を編集できます。物理ボタンのBackspace長押しとShift保持に対応しています。他キーの長押し・トグル・マウス・複数修飾は未対応です。" TextWrapping="Wrap" Foreground="#556B63"/>
+   </StackPanel></ScrollViewer></TabItem>
+  </TabControl>
+  <TextBlock Grid.Row="3" Text="入力文章は保存しません。OS送出済みはIMEの受理・確定を保証しません。試用手順は同梱のTRYOUT.mdを参照。" FontSize="12" Foreground="#556B63" Margin="0,12,0,0" TextWrapping="Wrap"/>
+ </Grid>
+</Window>
