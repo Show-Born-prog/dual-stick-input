@@ -21,6 +21,23 @@ internal sealed partial class ControllerDiagram : Canvas
 
     public ControllerDiagram() => InitializeComponent();
 
+    private static Rect SwitchPartBounds(double x, double y, double width, double height) =>
+        new(x - 320 - width / 2, y - 60 - height / 2, width, height);
+
+    internal IEnumerable<(string Id, string Text, Rect Bounds)> AssignmentTargets()
+    {
+        if (Model.Family == PadFamily.SwitchPro)
+        {
+            foreach (var (id, text, x, y, width, height) in Parts)
+                yield return (id, text, SwitchPartBounds(x, y, width, height));
+        }
+        else
+        {
+            foreach (var (id, region) in regions)
+                yield return (id, "", new Rect(GetLeft(region), GetTop(region), region.Width, region.Height));
+        }
+    }
+
     private Canvas? alternate;
     private Dictionary<string,Border> regions=[];
     private System.Windows.Shapes.Ellipse[] alternateAxes=[];
@@ -80,8 +97,9 @@ internal sealed partial class ControllerDiagram : Canvas
                 BorderBrush=Outline, BorderThickness=new(face ? 2.8 : 0), Tag=id };
             // The outline already includes the system and D-pad symbols at rest.
             label.Visibility=text.Length>0 || stick ? Visibility.Visible : Visibility.Hidden;
-            Canvas.SetLeft(cell,x-320-cell.Width/2);
-            Canvas.SetTop(cell,y-60-cell.Height/2);
+            var bounds = SwitchPartBounds(x, y, cell.Width, cell.Height);
+            SetLeft(cell, bounds.Left);
+            SetTop(cell, bounds.Top);
             AutomationProperties.SetName(cell,id);
             Children.Add(cell);
             buttonCells.Add(id,cell);

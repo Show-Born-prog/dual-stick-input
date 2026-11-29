@@ -36,6 +36,24 @@ static void Require(bool condition, string message)
 
 var checks = new (string Name, Action Check)[]
 {
+    ("Reused button sets keep ordinal press order, edge detection and independent held results", () =>
+    {
+        var e = new InputEngine(new(), [new("g", new Dictionary<Direction,string>())],
+            new Dictionary<Direction,string>(), directButtons: new Dictionary<string,string>
+            { ["Z"]="last", ["A"]="first", ["B"]="hold" }, holdableDirectActions: ["hold"]);
+        var buttons = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var frame = F() with { Buttons = buttons };
+        e.Step(frame);
+        buttons.UnionWith(["Z","a","b"]);
+        var pressed = e.Step(frame);
+        Equal(pressed.Emissions.Select(x=>x.ActionId), "last");
+        buttons.Clear();
+        e.Step(frame);
+        buttons.UnionWith(["Z","A"]);
+        Equal(e.Step(frame).Emissions.Select(x=>x.ActionId), "first", "last");
+        Equal(e.Step(frame).Emissions.Select(x=>x.ActionId));
+        Equal(pressed.HeldActions, "hold");
+    }),
     ("HUD identifies the locked group source even when inputs share an ID", () =>
     {
         var e=Engine(hold:GroupMode.Latched,rightOnly:"ka");

@@ -64,8 +64,7 @@ public partial class AssignmentEditor : UserControl
         IsVisibleChanged += (_, _) => { if (!IsVisible && returning) FinishReturn(false); };
         _ = new AssignmentSearch(AssignmentPicker);
         _ = new AssignmentSearch(ActionPicker);
-        foreach (var (id, text, x, y, width, height) in ControllerDiagram.Parts)
-            AddMapButton(id, text, x, y, width, height);
+        BuildMapButtons();
     }
 
     internal void SetModel(PadModel model)
@@ -75,22 +74,24 @@ public partial class AssignmentEditor : UserControl
         foreach(var button in mapButtons.Values) Controller.Children.Remove(button);
         mapButtons.Clear();
         Controller.SetModel(model);
-        if(model.Family==PadFamily.SwitchPro)
-            foreach(var (id,text,x,y,w,h) in ControllerDiagram.Parts) AddMapButton(id,text,x,y,w,h);
-        else
-            foreach(var (id,region) in Controller.Regions)
-                AddMapButton(id,"",Canvas.GetLeft(region)+region.Width/2+320,Canvas.GetTop(region)+region.Height/2+60,region.Width,region.Height);
+        BuildMapButtons();
     }
 
-    private void AddMapButton(string id, string text, double x, double y, double width, double height)
+    private void BuildMapButtons()
+    {
+        foreach (var (id, text, bounds) in Controller.AssignmentTargets())
+            AddMapButton(id, text, bounds);
+    }
+
+    private void AddMapButton(string id, string text, Rect bounds)
     {
         bool face = Controller.Model.Family==PadFamily.SwitchPro && id is ("X" or "Y" or "A" or "B");
         string title = id switch { "LS"=>"左スティックの割り当て", "RS"=>"右スティック単独入力", _=>new BindingRow(id,"",Controller.Model).Label };
-        var button = new Button { Content=text, Width=width, Height=height, FontSize=face ? 21 : 18,
+        var button = new Button { Content=text, Width=bounds.Width, Height=bounds.Height, FontSize=face ? 21 : 18,
             Style=(Style)FindResource(face ? "DiagramButton" : "MapHit"), ToolTip=title, Cursor=Cursors.Hand };
         if (face) { button.BorderBrush=Outline; button.BorderThickness=new Thickness(2.8); }
         AutomationProperties.SetName(button,title);
-        Place(Controller, button, x-320-width/2.0, y-60-height/2.0);
+        Place(Controller, button, bounds.Left, bounds.Top);
         mapButtons[id]=button;
         button.Click += (_,_) =>
         {

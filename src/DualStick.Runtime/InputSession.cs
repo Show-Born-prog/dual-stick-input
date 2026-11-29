@@ -65,7 +65,9 @@ public sealed class InputSession
     {
         running = false; generation++; engine.Reset(); previousTimestamp = null; target = default;
         ClearComposition();
-        var cleanup = writer.Release();heldActionIds.Clear();buttonsWithoutTarget=null;nextBackspaceRepeatAtMs=null;State = cleanup.Success ? reason : cleanup.Message;
+        var cleanup = ReleaseHeldActions();
+        buttonsWithoutTarget = null;
+        State = cleanup.Success ? reason : cleanup.Message;
     }
     private SessionResult? SwitchLayerWithoutTarget(InputFrame frame, EngineResult engineResult)
     {
@@ -79,7 +81,7 @@ public sealed class InputSession
         SwitchInputLayer(ResolveInputLayer(action.Kind));
         State="入力有効：入力先なし";
         return new(engineResult,State,new(true,$"入力レイヤー：{LayerLabel(inputLayer)}",0,0),sent,
-            actionId,action.Label,"direct-button",inputLayer);
+            actionId,action.Label,EmissionCause.DirectButton,inputLayer);
     }
     public SessionResult Step(InputFrame frame, long timestampMs, long nowMs, FocusToken focus, Func<FocusToken> readFocus)
     {
@@ -102,7 +104,7 @@ public sealed class InputSession
             var layerEmission=result.Emissions.FirstOrDefault(emission=>IsInputLayerAction(profile.Actions[emission.ActionId].Kind));
             if(layerEmission is not null)
             {
-                var cleanup=writer.Release();heldActionIds.Clear();nextBackspaceRepeatAtMs=null;
+                var cleanup = ReleaseHeldActions();
                 if(!cleanup.Success)
                 {
                     Pause(cleanup.Message);output=cleanup;
@@ -124,13 +126,12 @@ public sealed class InputSession
                     output=holdOutput;
                     if(!holdOutput.Success)
                     {
-                        if(holdOutput.Failure==OutputFailure.AuthorizationChanged && running) Retarget(readFocus());
-                        else Pause(holdOutput.Message);
+                        HandleOutputFailure(holdOutput, readFocus);
                         return new(result,State,output,sent,null,null,null,inputLayer);
                     }
                     if(startedHeld.Length>0)
                     {
-                        var heldId=startedHeld[0];performedId=heldId;performedLabel=profile.Actions[heldId].Label+"（保持）";performedCause="hold-button";
+                        var heldId=startedHeld[0];performedId=heldId;performedLabel=profile.Actions[heldId].Label+"（保持）";performedCause=EmissionCause.HoldButton;
                         sent+=startedHeld.Count(id=>id!="key:Backspace");
                     }
                 }
@@ -143,14 +144,13 @@ public sealed class InputSession
                         output=writer.Send(profile.Actions["key:Backspace"],()=>running && readFocus()==target);
                         if(!output.Success)
                         {
-                            if(output.Failure==OutputFailure.AuthorizationChanged && running) Retarget(readFocus());
-                            else Pause(output.Message);
+                            HandleOutputFailure(output, readFocus);
                             return new(result,State,output,sent,null,null,null,inputLayer);
                         }
                         sent++;ClearComposition();
                         performedId="key:Backspace";
                         performedLabel=profile.Actions[performedId].Label+(first ? "" : "（長押し）");
-                        performedCause="hold-button";
+                        performedCause=EmissionCause.HoldButton;
                         nextBackspaceRepeatAtMs=nowMs+(first?repeatSettings.DelayMs:repeatSettings.IntervalMs);
                     }
                 }
@@ -187,8 +187,7 @@ public sealed class InputSession
                     output = writer.Send(action, () => running && readFocus() == target);
                     if (!output.Success)
                     {
-                        if (output.Failure == OutputFailure.AuthorizationChanged && running) Retarget(readFocus());
-                        else Pause(output.Message);
+                        HandleOutputFailure(output, readFocus);
                         break;
                     }
                     sent++;
@@ -219,10 +218,25 @@ public sealed class InputSession
         _=>throw new ArgumentOutOfRangeException(nameof(kind))
     };
 
+    private OutputResult ReleaseHeldActions()
+    {
+        var result = writer.Release();
+        heldActionIds.Clear();
+        nextBackspaceRepeatAtMs = null;
+        return result;
+    }
+
+    private void HandleOutputFailure(OutputResult failure, Func<FocusToken> readFocus)
+    {
+        if (failure.Failure == OutputFailure.AuthorizationChanged && running) Retarget(readFocus());
+        else Pause(failure.Message);
+    }
+
     private void Retarget(FocusToken focus)
     {
         generation++; engine.Reset(); previousTimestamp=null; target=focus.Valid ? focus : default; ClearComposition();
-        var cleanup=writer.Release();heldActionIds.Clear();buttonsWithoutTarget=null;nextBackspaceRepeatAtMs=null;
+        var cleanup = ReleaseHeldActions();
+        buttonsWithoutTarget = null;
         if(!cleanup.Success)
         {
             running=false;target=default;State=cleanup.Message;return;

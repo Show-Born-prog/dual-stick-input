@@ -80,7 +80,7 @@ internal sealed partial class HudWindow : Window
         bool recent=snapshot.Running && result?.Status==InputStatus.Ready && snapshot.RecentActionLabel!=null
             && SdlInput.Now-snapshot.RecentActionAtMs<=650;
         Direction? active=result?.RightDirection is {} direction && direction!=Direction.Center ? direction
-            : recent && snapshot.RecentActionCause is "center-button" or "left-return" or "group-button-return" ? Direction.Center : null;
+            : recent && snapshot.RecentActionCause is EmissionCause.CenterButton or EmissionCause.LeftReturn or EmissionCause.GroupButtonReturn ? Direction.Center : null;
 
         string GroupLabel(Direction d)=>left.TryGetValue(d,out var id) ? profile.GroupLabel(id,layer) : "";
         string SlotLabel(Direction d)=>(d==Direction.Center ? group?.CenterAction : group?.Slots.GetValueOrDefault(d)) is {} id
@@ -92,7 +92,7 @@ internal sealed partial class HudWindow : Window
             bool ready=connected && snapshot.Running && result?.Status==InputStatus.Ready;
             bool engaged=ready && result is {GroupId:not null} && (result.LeftDirection!=Direction.Center
                 || result.RightDirection!=Direction.Center || result.GroupButton is {} buttonId && snapshot.Sample!.Frame.Buttons.Contains(buttonId));
-            string directAction=ready && recent && snapshot.RecentActionCause is "direct-button" or "hold-button" or "group-button-return"
+            string directAction=ready && recent && snapshot.RecentActionCause is EmissionCause.DirectButton or EmissionCause.HoldButton or EmissionCause.GroupButtonReturn
                 ? snapshot.RecentActionLabel! : "";
             FloatingDials.Update(layer,result,engaged,ready,directAction,
                 GroupLabel,SlotLabel,active);

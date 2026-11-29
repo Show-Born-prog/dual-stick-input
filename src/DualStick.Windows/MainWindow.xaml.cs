@@ -48,17 +48,6 @@ internal sealed class BindingRow(string name,string value,PadModel? model=null)
 
 public partial class MainWindow : Window
 {
-    public static readonly DependencyProperty SystemNoticeProperty =
-        DependencyProperty.Register(nameof(SystemNotice), typeof(string), typeof(MainWindow), new PropertyMetadata(""));
-    public string SystemNotice => (string)GetValue(SystemNoticeProperty);
-    public static readonly DependencyProperty SystemNoticeIsErrorProperty =
-        DependencyProperty.Register(nameof(SystemNoticeIsError), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
-    public bool SystemNoticeIsError => (bool)GetValue(SystemNoticeIsErrorProperty);
-
-    public static readonly DependencyProperty SystemNoticeOpacityProperty =
-        DependencyProperty.Register(nameof(SystemNoticeOpacity), typeof(double), typeof(MainWindow), new PropertyMetadata(1d));
-    public double SystemNoticeOpacity => (double)GetValue(SystemNoticeOpacityProperty);
-
     private readonly ControllerHost host;
     private Profile editing;
     private readonly HudWindow hud=new();
@@ -73,28 +62,6 @@ public partial class MainWindow : Window
     private bool loadingEditor;
     private Dictionary<InputLayer,string> disabledRightOnly = [];
     private bool refreshingRightOnly;
-    private string note="";
-    private bool noteIsError;
-    private long? noticeStart;
-    private long? jsonNoticeStart;
-
-    private void SetNotice(string message, bool isError = false)
-    {
-        note = message;
-        noteIsError = isError;
-        noticeStart = message.Length > 0 && !isError ? Environment.TickCount64 : null;
-    }
-
-    private static double NoticeOpacity(long? start, long now)
-    {
-        if (start is null) return 1;
-        const int holdMs = 3000, fadeMs = 400;
-        long fadeElapsed = now - start.Value - holdMs;
-        if (fadeElapsed <= 0) return 1;
-        if (fadeElapsed >= fadeMs || !SystemParameters.ClientAreaAnimation) return 0;
-        double t = (double)fadeElapsed / fadeMs;
-        return 1 - t * t * (3 - 2 * t);
-    }
     private bool usbBlinking;
     private static readonly Direction[] directions=Enum.GetValues<Direction>().Where(d=>d!=Direction.Center).ToArray();
     internal MainWindow(ControllerHost host)
@@ -157,7 +124,7 @@ public partial class MainWindow : Window
                 foreach(var direction in directions) row.Set(direction,group.Slots.GetValueOrDefault(direction,""));return row;
             }).ToList();
             layerLeft[inputLayer]=directions.Select(direction=>new BindingRow(direction.ToString(),editing.LeftFor(inputLayer).GetValueOrDefault(direction,""))).ToList();
-            var controls=editing.ControlsFor(inputLayer);layerControls[inputLayer]=CopyControls(controls);
+            var controls=editing.ControlsFor(inputLayer);layerControls[inputLayer]=controls.Copy();
             string Role(string button)=>button==controls.CenterButton ? "role:Center" : button==controls.CancelButton ? "role:Cancel"
                 : editing.LayersFor(inputLayer).FirstOrDefault(binding=>binding.Button==button) is {} group ? "group:"+group.GroupId
                 : editing.ButtonsFor(inputLayer).GetValueOrDefault(button,"");
@@ -208,12 +175,6 @@ public partial class MainWindow : Window
         var kana=profile.GroupLabel(id,InputLayer.Kana);var latin=profile.GroupLabel(id,InputLayer.Latin);
         return kana==latin ? kana : $"{kana} / {latin}";
     }
-    private static LayerControls CopyControls(LayerControls controls)=>new()
-    {
-        CenterButton=controls.CenterButton,CancelButton=controls.CancelButton,
-        OnReturnRightOnlyGroup=controls.OnReturnRightOnlyGroup,OnReturnLeftCenter=controls.OnReturnLeftCenter,
-        OnReturnGroupButtonCenter=controls.OnReturnGroupButtonCenter
-    };
     private void ConfigureAssignmentEditor()
     {
         var roles=new[] {new Choice("role:Center","中央の文字"),new Choice("role:Cancel","選択キャンセル")};
@@ -309,7 +270,7 @@ public partial class MainWindow : Window
             var cancels=buttonRows.Where(row=>row.Value=="role:Cancel").ToArray();
             if(centers.Length>1) throw new ArgumentException("「中央の文字」は各レイヤーで1ボタンまで割り当てられます。");
             if(cancels.Length>1) throw new ArgumentException("「選択キャンセル」は各レイヤーで1ボタンまで割り当てられます。");
-            var controls=CopyControls(layerControls[inputLayer]);
+            var controls=layerControls[inputLayer].Copy();
             controls.CenterButton=centers.SingleOrDefault()?.Name;
             controls.CancelButton=cancels.SingleOrDefault()?.Name;
             var direct=buttonRows.Where(row=>row.Value!="" && !row.Value.StartsWith("role:",StringComparison.Ordinal) && !row.Value.StartsWith("group:",StringComparison.Ordinal)).ToDictionary(row=>row.Name,row=>row.Value);
@@ -322,9 +283,7 @@ public partial class MainWindow : Window
             if(inputLayer==InputLayer.Kana)
             {
                 p.Groups=groups;p.GroupNames=names;p.Left=mappings;p.Buttons=direct;p.Layers=groupButtons;
-                p.Options=p.Options with {CenterButton=controls.CenterButton,CancelButton=controls.CancelButton,
-                    OnReturnRightOnlyGroup=controls.OnReturnRightOnlyGroup,OnReturnLeftCenter=controls.OnReturnLeftCenter,
-                    OnReturnGroupButtonCenter=controls.OnReturnGroupButtonCenter};
+                p.Options = controls.ApplyTo(p.Options);
             }
             else
             {
@@ -348,7 +307,7 @@ public partial class MainWindow : Window
     private void Behavior_Click(object sender,RoutedEventArgs e)
     {
         if (ApplyBehaviorSettings()) CloseMonitorSheet(sender,e);
-        else BehaviorError.Text=note;
+        else BehaviorError.Text=operationNotice;
     }
     internal bool ApplyBehaviorSettings()=>Attempt(()=>
     {
@@ -362,7 +321,7 @@ public partial class MainWindow : Window
             OnReturnGroupButtonCenter=kana.OnReturnGroupButtonCenter};
         p.LatinControls.OnReturnRightOnlyGroup=latin.OnReturnRightOnlyGroup;p.LatinControls.OnReturnLeftCenter=latin.OnReturnLeftCenter;
         p.LatinControls.OnReturnGroupButtonCenter=latin.OnReturnGroupButtonCenter;
-        host.Apply(p,true);editing.Options=p.Options;editing.LatinControls=CopyControls(p.LatinControls);
+        host.Apply(p,true);editing.Options=p.Options;editing.LatinControls=p.LatinControls.Copy();
         editing.DisabledRightOnlyGroups=p.DisabledRightOnlyGroups;
         layoutHistory.RemoveAll(edit => edit.BehaviorLayer != null);
         currentLayout=CaptureLayout();
@@ -501,23 +460,9 @@ public partial class MainWindow : Window
                 EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut }
             } : null);
         }
-        long now = Environment.TickCount64;
-        double opacity = NoticeOpacity(noticeStart, now);
-        if (opacity == 0) SetNotice("");
-        if (s.Error.Length > 0) opacity = 1;
-        if (SystemNoticeOpacity != opacity) SetValue(SystemNoticeOpacityProperty, opacity);
-        if (jsonNoticeStart.HasValue)
-        {
-            double jsonOpacity = NoticeOpacity(jsonNoticeStart, now);
-            if (jsonOpacity == 0) UpdateJsonStatus();
-            else JsonStatus.Opacity = jsonOpacity;
-        }
-        var notice=s.Error!="" ? s.Error : note;
-        var isError=s.Error!="" || noteIsError;
-        if (SystemNotice!=notice) SetValue(SystemNoticeProperty,notice);
-        if (SystemNoticeIsError!=isError) SetValue(SystemNoticeIsErrorProperty,isError);
+        RefreshFooterNotices(s.Error);
         if (DiagnosticTab.IsSelected) RefreshMonitor(s,p);
-        hud.Update(s,p);
+        if (hud.IsVisible) hud.Update(s,p);
     }
     internal HudWindow Hud=>hud;
 }

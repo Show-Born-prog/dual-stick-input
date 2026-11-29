@@ -398,13 +398,6 @@ public partial class MainWindow
         UpdateJsonStatus();
     }
 
-    private void SetJsonStatus(string message, bool transient = false)
-    {
-        jsonNoticeStart = transient ? Environment.TickCount64 : null;
-        JsonStatus.Opacity = 1;
-        JsonStatus.Text = message;
-    }
-
     private void UpdateJsonStatus()
     {
         bool changed = jsonBaseline != null && JsonBox.Text != jsonBaseline;
