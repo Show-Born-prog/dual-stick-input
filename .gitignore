@@ -5,6 +5,7 @@
 .dotnet-cli/
 artifacts/
 **/smoke-results/
+/docs/*.log
 
 # IDE / OS generated files
 .vs/

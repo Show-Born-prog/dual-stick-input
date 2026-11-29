@@ -12,7 +12,7 @@
 
 ## インストール手順
 
-1. Windows 11（x64）で、配布ファイル `DualStickInput-v1.0.0-windows-x64.zip` を右クリックし、「すべて展開」を選びます。
+1. Windows 11（x64）で [Windows版のZIP](https://github.com/Show-Born-prog/dual-stick-input/releases/download/v1.0.0/DualStickInput-v1.0.0-windows-x64.zip) をダウンロードし、右クリックして「すべて展開」を選びます。
 2. 展開したフォルダーの `DualStickInput.exe` を起動します。
 3. コントローラーをUSBで接続し、「入力・診断」に機種名が表示されることを確認します。Nintendo Switch ProコントローラーはUSB実機で確認済みです。PlayStation系・Xbox系は模擬接続で検証しています。
 
