@@ -4,12 +4,25 @@ using DualStick.Core;
 
 namespace DualStick.Windows;
 
-internal sealed record DeviceSample(InputFrame Frame, string Device, string Diagnostic, long TimestampMs);
+internal sealed record DeviceSample(InputFrame Frame, string Device, string ScanDescription, long TimestampMs,
+    int? DetectedCount = null, double? LeftTrigger = null, double? RightTrigger = null, PadDevice? Active = null,
+    IReadOnlyList<PadDevice>? Devices = null)
+{
+    public string Diagnostic => LeftTrigger is {} zl && RightTrigger is {} zr
+        ? $"ZL {zl:F2}  ZR {zr:F2}  |  {ScanDescription}" : ScanDescription;
+}
 internal sealed class SdlInput : IDisposable
 {
     private nint gamepad;
     private readonly nint eventBuffer = Marshal.AllocHGlobal(128);
     private long nextScan;
+    private PadDevice? active;
+    private IReadOnlyList<PadDevice> devices=[];
+    private uint? lastRequest;
+    private uint[] previousIds=[];
+    private int lastTransport=-1;
+    private static readonly string[] ButtonIds=["B","A","Y","X","Minus","Home","Plus","LS","RS","L","R","Up","Down","Left","Right","Capture"];
+    private int detectedCount;
     private bool leftTrigger, rightTrigger;
     private string device = "USB Pro Controller 未接続", diagnostic = "";
     private const string Dll = "SDL3.dll";
@@ -23,58 +36,88 @@ internal sealed class SdlInput : IDisposable
         SDL_SetHint("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1");
         if (!SDL_Init(0x2000)) throw new InvalidOperationException("SDL初期化失敗：" + Error());
     }
-    public DeviceSample Read()
+    public DeviceSample Read(uint? requested = null)
     {
         while (SDL_PollEvent(eventBuffer)) { }
-        if (gamepad != 0 && !SDL_GamepadConnected(gamepad))
-        { SDL_CloseGamepad(gamepad); gamepad=0; nextScan=0; leftTrigger=rightTrigger=false; }
-        if (gamepad == 0 && Now >= nextScan) { Scan(); nextScan=Now+1000; }
-        if (gamepad == 0) return new(new(0,0,0,0,new HashSet<string>(),Connected:false), device, diagnostic, Now);
-        if (SDL_GetGamepadConnectionState(gamepad) != 1)
+        bool lost=gamepad!=0 && !SDL_GamepadConnected(gamepad);
+        if (lost || requested!=lastRequest || Now>=nextScan)
         {
-            device="USB接続を確認できません（無線/不明）";
-            SDL_CloseGamepad(gamepad); gamepad=0;
-            return new(new(0,0,0,0,new HashSet<string>(),Connected:false),device,diagnostic,Now);
+            Scan(requested,lost);
+            nextScan=Now+1000; lastRequest=requested;
         }
+        if (gamepad==0) return new(new(0,0,0,0,new HashSet<string>(),Connected:false),device,diagnostic,Now,detectedCount,Devices:devices);
         double Axis(int index) { var v = SDL_GetGamepadAxis(gamepad,index); return v < 0 ? v / 32768.0 : v / 32767.0; }
         var buttons = new HashSet<string>(StringComparer.Ordinal);
-        string[] names = ["B","A","Y","X","Minus","Home","Plus","LS","RS","L","R","Up","Down","Left","Right","Capture"];
-        for (int i=0; i<names.Length; i++) if (SDL_GetGamepadButton(gamepad,i)) buttons.Add(names[i]);
+        for (int i=0;i<ButtonIds.Length;i++) if(SDL_GetGamepadButton(gamepad,i)) buttons.Add(ButtonIds[i]);
+        if(active!.Model.PlayStation && SDL_GetGamepadButton(gamepad,20)) buttons.Add("Touchpad");
+        if(active.Model.Family==PadFamily.DualSenseEdge)
+        {
+            if(SDL_GetGamepadButton(gamepad,18)) buttons.Add("FnRight");
+            if(SDL_GetGamepadButton(gamepad,19)) buttons.Add("FnLeft");
+        }
         var zl=Axis(4); var zr=Axis(5);
         leftTrigger=zl >= (leftTrigger ? 0.30 : 0.55); rightTrigger=zr >= (rightTrigger ? 0.30 : 0.55);
         if (leftTrigger) buttons.Add("ZL"); if (rightTrigger) buttons.Add("ZR");
-        return new(new(Axis(0),Axis(1),Axis(2),Axis(3),buttons),device,$"ZL {zl:F2}  ZR {zr:F2}  |  " + diagnostic,Now);
+        return new(new(Axis(0),Axis(1),Axis(2),Axis(3),buttons),device,diagnostic,Now,detectedCount,zl,zr,active,devices);
     }
-    private void Scan()
+    private void Scan(uint? requested,bool lost)
     {
         var ids=SDL_GetGamepads(out var count);
-        var eligible=new List<nint>(); var found=new List<string>();
+        var found=new List<string>(); var candidates=new List<PadDevice>();
         try
         {
-            for (int i=0;i<count;i++)
+            var currentIds=new uint[count];
+            for(int i=0;i<count;i++) currentIds[i]=unchecked((uint)Marshal.ReadInt32(ids,i*4));
+            int transport=gamepad==0?-1:SDL_GetGamepadConnectionState(gamepad);
+            if(!lost && gamepad!=0 && lastRequest==requested && previousIds.SequenceEqual(currentIds) && transport==lastTransport) return;
+            previousIds=currentIds;
+            for(int i=0;i<count;i++)
             {
-                var id=unchecked((uint)Marshal.ReadInt32(ids,i*4)); var pad=SDL_OpenGamepad(id);
-                if (pad==0) { found.Add("Open失敗："+Error()); continue; }
-                var name=Marshal.PtrToStringUTF8(SDL_GetGamepadName(pad)) ?? "Unknown";
-                var vendor=SDL_GetGamepadVendor(pad); var product=SDL_GetGamepadProduct(pad); var connection=SDL_GetGamepadConnectionState(pad);
-                found.Add($"{name} VID:{vendor:X4} PID:{product:X4} 接続:{connection}");
-                if (vendor==0x057e && product==0x2009 && connection==1) eligible.Add(pad); else SDL_CloseGamepad(pad);
+                var id=currentIds[i];
+                var pad=SDL_OpenGamepad(id);
+                if(pad==0) { found.Add("Open失敗："+Error()); continue; }
+                try
+                {
+                    string name=Marshal.PtrToStringUTF8(SDL_GetGamepadName(pad)) ?? "Gamepad";
+                    var vendor=SDL_GetGamepadVendor(pad);var product=SDL_GetGamepadProduct(pad);
+                    int type=SDL_GetRealGamepadType(pad);
+                    if(type<=1) type=SDL_GetGamepadType(pad);
+                    if(type==1 && !Enumerable.Range(0,4).All(axis=>SDL_GamepadHasAxis(pad,axis))) type=0;
+                    var model=PadModel.Identify(type,vendor,product,SDL_GamepadHasButton(pad,15),name);
+                    var connection=UsbConnection.Detect(Marshal.PtrToStringUTF8(SDL_GetGamepadPath(pad)),SDL_GetGamepadConnectionState(pad));
+                    found.Add($"{name} VID:{vendor:X4} PID:{product:X4} {connection??"無線／不明"}");
+                    if(model!=null && connection!=null) candidates.Add(new(id,model,name,connection));
+                }
+                finally { SDL_CloseGamepad(pad); }
             }
         }
         finally { SDL_free(ids); }
-        diagnostic=found.Count==0 ? "SDL認識：0台" : string.Join(" / ",found);
-        if (eligible.Count==1) { gamepad=eligible[0]; device="Pro Controller / USB"; }
-        else
+        if(!devices.SequenceEqual(candidates)) devices=candidates.ToArray();
+        detectedCount=count;diagnostic=count==0?"SDL認識：0台":string.Join(" / ",found);
+        var chosen=ChooseDevice(candidates,requested,active?.Id);
+        if(lost || chosen?.Id!=active?.Id || (chosen!=null && gamepad==0))
         {
-            foreach (var p in eligible) SDL_CloseGamepad(p);
-            device=eligible.Count>1 ? "対象パッドが複数あります。1台だけ接続してください" : "USB Pro Controller 未接続";
+            if(gamepad!=0) SDL_CloseGamepad(gamepad);
+            gamepad=chosen==null?0:SDL_OpenGamepad(chosen.Id);
+            leftTrigger=rightTrigger=false;
         }
+        active=gamepad==0?null:chosen;
+        lastTransport=gamepad==0?-1:SDL_GetGamepadConnectionState(gamepad);
+        device=active!=null?$"{active.Name} / {active.Connection}":candidates.Count>1?"接続詳細からコントローラーを選択":"USBコントローラー未接続";
     }
+    internal static PadDevice? ChooseDevice(IReadOnlyList<PadDevice> devices,uint? requested,uint? current) =>
+        devices.FirstOrDefault(d=>d.Id==requested) ?? devices.FirstOrDefault(d=>d.Id==current)
+        ?? (devices.Count==1?devices[0]:null);
     public void Dispose()
     {
         if (gamepad!=0) SDL_CloseGamepad(gamepad);
         SDL_Quit(); Marshal.FreeHGlobal(eventBuffer);
     }
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] private static extern int SDL_GetRealGamepadType(nint pad);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] private static extern int SDL_GetGamepadType(nint pad);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] [return:MarshalAs(UnmanagedType.I1)] private static extern bool SDL_GamepadHasAxis(nint pad,int axis);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] private static extern nint SDL_GetGamepadPath(nint pad);
+    [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] [return:MarshalAs(UnmanagedType.I1)] private static extern bool SDL_GamepadHasButton(nint pad,int button);
     private static string Error() => Marshal.PtrToStringUTF8(SDL_GetError()) ?? "Unknown SDL error";
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] private static extern void SDL_SetMainReady();
     [DllImport(Dll,CallingConvention=CallingConvention.Cdecl)] [return:MarshalAs(UnmanagedType.I1)] private static extern bool SDL_SetHint([MarshalAs(UnmanagedType.LPUTF8Str)] string name,[MarshalAs(UnmanagedType.LPUTF8Str)] string value);

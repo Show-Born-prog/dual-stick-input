@@ -1,56 +1,364 @@
-<Window x:Class="DualStick.Windows.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
- Title="DualStick — USB試作品" Width="1120" Height="820" MinWidth="820" MinHeight="620" Background="#F2F5F4" FontFamily="Yu Gothic UI" FontSize="14" WindowStartupLocation="CenterScreen">
+<Window x:Class="DualStick.Windows.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:DualStick.Windows"
+ Title="DualStickInput" Icon="/DualStickInput;component/DualStickInput.ico" Width="640" Height="423" MinWidth="640" MinHeight="423" Background="#192320" FontFamily="Yu Gothic UI" FontSize="14" WindowStartupLocation="CenterScreen">
+ <WindowChrome.WindowChrome>
+  <WindowChrome CaptionHeight="38" ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}" GlassFrameThickness="1" UseAeroCaptionButtons="False"/>
+ </WindowChrome.WindowChrome>
  <Window.Resources>
+  <ResourceDictionary>
+   <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="TitleBarStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+   <Style x:Key="{x:Static SystemParameters.FocusVisualStyleKey}" TargetType="Control">
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Control">
+     <Rectangle Margin="1" RadiusX="4" RadiusY="4" Stroke="#DAE9D7" StrokeThickness="1.5" StrokeDashArray="2 1" IsHitTestVisible="False"/>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+   <Style x:Key="PageBackButton" TargetType="Button">
+    <Setter Property="Width" Value="24"/><Setter Property="Height" Value="32"/>
+    <Setter Property="ToolTip" Value="戻る"/>
+    <Setter Property="AutomationProperties.Name" Value="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
+    <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+     <Border x:Name="BackFace" BorderThickness="1" BorderBrush="Transparent" CornerRadius="6" Background="Transparent">
+      <Path HorizontalAlignment="Center" VerticalAlignment="Center" Data="M8,2 L2,8 8,14" Stroke="#B1C0B7" StrokeThickness="1.6" StrokeLineJoin="Round"/>
+     </Border><ControlTemplate.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="BackFace" Property="BorderBrush" Value="#ADC2B3"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value></Setter>
+   </Style>
+  <GridLength x:Key="ControllerFooterHeight">62</GridLength>
+  <GridLength x:Key="DetailStatusRowHeight">19</GridLength>
+  <Style x:Key="FooterNotice" TargetType="TextBlock">
+   <Setter Property="TextAlignment" Value="Center"/>
+   <Setter Property="Opacity" Value="{Binding SystemNoticeOpacity,RelativeSource={RelativeSource AncestorType=Window}}"/>
+   <Setter Property="Text" Value="{Binding SystemNotice,RelativeSource={RelativeSource AncestorType=Window}}"/>
+   <Setter Property="Foreground" Value="#C0CEC6"/>
+   <Setter Property="FontSize" Value="12"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="Margin" Value="12,0"/>
+   <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+   <Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+   <Setter Property="AutomationProperties.LiveSetting" Value="Polite"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding SystemNoticeIsError,RelativeSource={RelativeSource AncestorType=Window}}" Value="True"><Setter Property="Foreground" Value="LightSalmon"/></DataTrigger>
+   </Style.Triggers>
+  </Style>
   <Style TargetType="Button"><Setter Property="Padding" Value="16,9"/><Setter Property="Margin" Value="0,0,8,0"/><Setter Property="Background" Value="White"/><Setter Property="BorderBrush" Value="#CCD8D3"/></Style>
   <Style TargetType="TextBox"><Setter Property="Padding" Value="6"/></Style>
+  <Style TargetType="ToolTip"><Setter Property="LayoutTransform" Value="{DynamicResource DetachedPopupScale}"/></Style>
   <Style TargetType="ComboBox"><Setter Property="Padding" Value="6"/></Style>
-  <Style TargetType="DataGrid"><Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="CanUserAddRows" Value="False"/><Setter Property="CanUserDeleteRows" Value="False"/><Setter Property="RowHeight" Value="34"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#E3EAE7"/></Style>
+  </ResourceDictionary>
  </Window.Resources>
- <Grid Margin="24">
-  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-  <StackPanel Margin="0,0,0,16"><TextBlock Text="DualStick" FontSize="30" FontWeight="Bold" Foreground="#164B40"/><TextBlock Text="USB Pro Controller ・ Google日本語入力用の比較試作品" Foreground="#556B63"/></StackPanel>
-  <Border Grid.Row="1" Background="White" CornerRadius="12" Padding="16" Margin="0,0,0,16">
-   <StackPanel><TextBlock x:Name="StateText" Text="起動中" FontSize="21" FontWeight="SemiBold"/><TextBlock x:Name="ErrorText" Foreground="#B33B2E" TextWrapping="Wrap" Margin="0,4,0,4"/>
-    <WrapPanel Margin="0,8,0,0"><Button Content="入力開始を予約" Click="Start_Click" Background="#CBEEDF"/><Button Content="停止 / キー解放" Click="Pause_Click"/><CheckBox x:Name="HudCheck" Content="HUDを表示" IsChecked="True" VerticalAlignment="Center" Checked="Hud_Changed" Unchecked="Hud_Changed"/></WrapPanel>
-    <TextBlock Text="開始予約後、ATCの入力欄をクリック。左右を中央へ戻し、全ボタンを離してください。入力先の変更時は保留を破棄し、中立確認後に自動復帰します。" TextWrapping="Wrap" Foreground="#556B63" Margin="0,9,0,0"/>
-   </StackPanel>
-  </Border>
-  <TabControl Grid.Row="2" Background="White" BorderBrush="#D5DFDA">
-   <TabItem Header="入力・診断"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
-    <TextBlock x:Name="DeviceText" FontSize="19" FontWeight="SemiBold"/>
-    <TextBlock x:Name="AxesText" FontFamily="Consolas" FontSize="17" Margin="0,12,0,4"/>
-    <TextBlock x:Name="ButtonsText" FontSize="17" Margin="0,0,0,10" TextWrapping="Wrap"/>
-    <TextBlock x:Name="DeviceDetails" Foreground="#556B63" TextWrapping="Wrap"/>
-    <Separator Margin="0,18,0,18"/>
-    <TextBlock Text="比較する操作（適用すると停止します）" FontWeight="SemiBold"/>
-    <WrapPanel Margin="0,10,0,8"><ComboBox x:Name="ModeCombo" Width="220" Margin="0,0,12,0"/><ComboBox x:Name="HoldCombo" Width="240"/><Button Content="方式を適用" Click="Mode_Click" Margin="12,0,0,0"/></WrapPanel>
-    <WrapPanel Margin="0,3,0,4"><TextBlock Text="B方式を設定するレイヤー" VerticalAlignment="Center"/><ComboBox x:Name="BehaviorLayerCombo" Width="160" Margin="8,0,20,0" SelectionChanged="BehaviorLayer_Changed"/><CheckBox x:Name="RightOnlyCheck" Content="右だけでグループを使用" VerticalAlignment="Center"/><ComboBox x:Name="RightOnlyGroupCombo" Width="180" Margin="8,0,0,0"/></WrapPanel>
-    <WrapPanel Margin="0,3,0,8"><CheckBox x:Name="LeftOnlyCheck" Content="左だけで中央文字を入力" VerticalAlignment="Center" Margin="0,0,22,0"/><CheckBox x:Name="GroupButtonCenterCheck" Content="グループボタンだけを押して離すと中央文字を入力" VerticalAlignment="Center"/></WrapPanel>
-    <TextBlock x:Name="CurrentText" FontSize="19" Margin="0,16,0,10"/>
-    <TextBlock x:Name="OutputText" TextWrapping="Wrap"/>
-    <TextBlock x:Name="QuickGuide" TextWrapping="Wrap" Margin="0,18,0,10"/>
-    <TextBlock Text="暫定配列です。確定方式・配列・中央ボタン・保持方式は試用後に調整します。かなの選択確定とIMEの変換確定は別操作です。" TextWrapping="Wrap" Foreground="#556B63"/>
-   </StackPanel></ScrollViewer></TabItem>
-   <TabItem Header="配列・ボタン"><Grid Margin="16">
-    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-    <StackPanel><WrapPanel><TextBlock Text="編集する入力レイヤー" VerticalAlignment="Center" FontWeight="SemiBold"/><ComboBox x:Name="EditLayerCombo" Width="180" Margin="12,0,0,8" SelectionChanged="EditLayer_Changed"/></WrapPanel><TextBlock Text="かな・英字それぞれの左方向、グループ名、各セル、ボタン割当を編集できます。編集内容は「配列を適用して保存」で反映。停止 / 再開だけは両レイヤー共通です。" TextWrapping="Wrap" Margin="0,0,0,10"/></StackPanel>
-    <TabControl Grid.Row="1"><TabItem Header="右8方向＋中央"><DataGrid x:Name="SlotsGrid"/></TabItem><TabItem Header="左8方向"><DataGrid x:Name="LeftGrid"/></TabItem><TabItem Header="ボタン"><DataGrid x:Name="ButtonsGrid"/></TabItem></TabControl>
-    <WrapPanel Grid.Row="2" Margin="0,12,0,0"><Button Content="配列を適用して保存" Click="Save_Click"/><Button Content="変更を取り消す" Click="Revert_Click"/><Button Content="暫定配列を読み込む" Click="Default_Click"/></WrapPanel>
+ <Grid Background="{Binding Background,RelativeSource={RelativeSource AncestorType=Window}}" SizeChanged="Viewport_SizeChanged">
+ <Viewbox Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
+ <Grid x:Name="DesignSurface" Width="{Binding MinWidth,RelativeSource={RelativeSource AncestorType=Window}}" Height="{Binding MinHeight,RelativeSource={RelativeSource AncestorType=Window}}" Grid.IsSharedSizeScope="True">
+  <Grid.RowDefinitions><RowDefinition Height="43"/><RowDefinition Height="3"/><RowDefinition/></Grid.RowDefinitions>
+  <Border Background="#151F1A"/>
+  <Border Grid.Row="1" Background="#202C26"/>
+  <TabControl Grid.RowSpan="3" ItemContainerStyle="{StaticResource TitleTab}" Background="Transparent" BorderThickness="0">
+   <TabControl.Template>
+    <ControlTemplate TargetType="TabControl">
+     <Grid KeyboardNavigation.TabNavigation="Local">
+      <Grid.RowDefinitions><RowDefinition Height="43"/><RowDefinition Height="11"/><RowDefinition/></Grid.RowDefinitions>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="BrandSpace"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <TabPanel Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Bottom" IsItemsHost="True" WindowChrome.IsHitTestVisibleInChrome="True" KeyboardNavigation.TabIndex="1"/>
+      </Grid>
+      <ContentPresenter x:Name="PART_SelectedContentHost" Grid.Row="2" Margin="0,0,0,2" ContentSource="SelectedContent" KeyboardNavigation.TabIndex="2"/>
+     </Grid>
+    </ControlTemplate>
+   </TabControl.Template>
+   <TabItem Header="入力・診断" Width="74" x:Name="DiagnosticTab">
+    <TabItem.Resources><ResourceDictionary>
+     <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="DetailStyles.xaml"/><ResourceDictionary Source="OrbitComboStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+     <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#EAF1EA"/><Setter Property="VerticalAlignment" Value="Center"/></Style>
+     <Style x:Key="MonitorValue" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="TextAlignment" Value="Right"/><Setter Property="TextTrimming" Value="CharacterEllipsis"/><Setter Property="ToolTip" Value="{Binding Text,RelativeSource={RelativeSource Self}}"/></Style>
+     <Style x:Key="MonitorLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Foreground" Value="#B4C0B9"/><Setter Property="FontSize" Value="13"/></Style>
+     <Style x:Key="MonitorButton" TargetType="Button" BasedOn="{StaticResource DetailButton}"><Setter Property="Background" Value="#293730"/><Setter Property="BorderBrush" Value="#57675D"/><Setter Property="AutomationProperties.Name" Value="{Binding Content,RelativeSource={RelativeSource Self}}"/></Style>
+     <Style TargetType="CheckBox"><Setter Property="Foreground" Value="#EAF1EA"/><Setter Property="Margin" Value="0,5"/></Style>
+    </ResourceDictionary></TabItem.Resources>
+    <Grid PreviewKeyDown="Monitor_KeyDown">
+     <Grid x:Name="MonitorPage">
+      <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="{StaticResource ControllerFooterHeight}"/></Grid.RowDefinitions>
+      <local:ControllerPageGrid>
+      <Border Grid.ColumnSpan="3" BorderThickness="0,0,0,1" BorderBrush="#43534B"><DockPanel LastChildFill="True" Margin="0,0,0,8">
+       <Button DockPanel.Dock="Right" x:Name="ConnectionButton" Content="接続詳細" Style="{StaticResource MonitorButton}" Background="Transparent" Click="OpenMonitorSheet"/>
+       <StackPanel Orientation="Horizontal"><TextBlock x:Name="ModelHeading" Text="Pro Controller" MaxWidth="300" TextTrimming="CharacterEllipsis" FontSize="17" FontWeight="SemiBold"/><Ellipse x:Name="MonitorDot" Width="7" Height="7" Margin="16,0,6,0"/><TextBlock x:Name="MonitorConnection" Style="{StaticResource MonitorLabel}"/></StackPanel>
+      </DockPanel></Border>
+       <Viewbox Grid.Row="1" Stretch="Uniform" MaxWidth="500" IsHitTestVisible="False"><local:ControllerDiagram x:Name="MonitorDiagram" AutomationProperties.Name="コントローラーの入力状態"/></Viewbox>
+       <Border Grid.Row="1" Grid.Column="2" BorderBrush="#809B68" BorderThickness="2,0,0,0" Padding="16,0,0,0" VerticalAlignment="Center">
+        <Grid><Grid.RowDefinitions><RowDefinition Height="22"/><RowDefinition Height="46"/><RowDefinition Height="35"/><RowDefinition Height="35"/><RowDefinition Height="35"/><RowDefinition Height="35"/></Grid.RowDefinitions>
+         <TextBlock Text="レイヤー ／ グループ ／ 候補" Style="{StaticResource MonitorLabel}"/>
+         <Grid Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition Width="32"/><ColumnDefinition Width="14"/><ColumnDefinition Width=".75*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="1.5*"/></Grid.ColumnDefinitions>
+          <TextBlock x:Name="MonitorLayer" FontSize="17"/><TextBlock Grid.Column="1" Text="/" Foreground="#809187"/><TextBlock x:Name="MonitorGroup" Grid.Column="2" FontSize="17" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/><TextBlock Grid.Column="3" Text="/" Foreground="#809187"/><TextBlock x:Name="MonitorCandidate" Grid.Column="4" FontSize="17" Foreground="#C4F483" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+         </Grid>
+         <Border Grid.Row="2" BorderThickness="0,0,0,1" BorderBrush="#334039"><DockPanel><TextBlock Text="左軸" Width="60" Style="{StaticResource MonitorLabel}"/><TextBlock x:Name="MonitorLeft" Style="{StaticResource MonitorValue}" FontFamily="Consolas"/></DockPanel></Border>
+         <Border Grid.Row="3" BorderThickness="0,0,0,1" BorderBrush="#334039"><DockPanel><TextBlock Text="右軸" Width="60" Style="{StaticResource MonitorLabel}"/><TextBlock x:Name="MonitorRight" Style="{StaticResource MonitorValue}" FontFamily="Consolas"/></DockPanel></Border>
+         <Border Grid.Row="4" BorderThickness="0,0,0,1" BorderBrush="#334039"><DockPanel><TextBlock Text="押下中" Width="60" Style="{StaticResource MonitorLabel}"/><TextBlock x:Name="ButtonsText" Style="{StaticResource MonitorValue}"/></DockPanel></Border>
+         <Border Grid.Row="5" BorderThickness="0,0,0,1" BorderBrush="#334039" ToolTip="{Binding ToolTip,ElementName=OutputText}"><DockPanel>
+          <TextBlock Text="OS送出" Width="50" Style="{StaticResource MonitorLabel}"/>
+          <TextBlock x:Name="OutputCount" DockPanel.Dock="Right" MinWidth="40" Margin="6,0,0,0" TextAlignment="Right" Style="{StaticResource MonitorLabel}" AutomationProperties.Name="累計送出件数"/>
+          <TextBlock x:Name="OutputText" Style="{StaticResource MonitorValue}"/>
+         </DockPanel></Border>
+        </Grid>
+       </Border>
+      </local:ControllerPageGrid>
+      <Border Grid.Row="1" Margin="20,0" Padding="0,2,0,0" BorderThickness="0,1,0,0" BorderBrush="#43534B"><Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.5*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Button Grid.Column="0" HorizontalAlignment="Left" x:Name="GuideButton" Content="割当て一覧" Style="{StaticResource MonitorButton}" Background="Transparent" Click="OpenMonitorSheet"/>
+       <Button Grid.Column="2" HorizontalAlignment="Right" x:Name="BehaviorButton" Content="操作設定" Style="{StaticResource MonitorButton}" Click="OpenMonitorSheet"/>
+       <TextBlock Grid.Column="1" x:Name="MonitorNotice" Style="{StaticResource FooterNotice}"/>
+      </Grid></Border>
+     </Grid>
+     <Grid x:Name="MonitorOverlay" Visibility="Collapsed" Background="#D908100D" MouseLeftButtonDown="MonitorBackdrop_Click" KeyboardNavigation.TabNavigation="Cycle">
+      <Border x:Name="MonitorSheet" Margin="16" Padding="20,16" Width="440" MaxHeight="370" HorizontalAlignment="Center" CornerRadius="12" Background="#23302A" BorderBrush="#58685D" BorderThickness="1">
+       <Border.Resources>
+        <ResourceDictionary Source="OrbitScrollBarStyles.xaml"/>
+       </Border.Resources>
+       <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/></Grid.RowDefinitions>
+        <DockPanel Height="36" Margin="-8,0,0,12"><Button x:Name="MonitorClose" Style="{StaticResource PageBackButton}" Click="CloseMonitorSheet"/><TextBlock x:Name="MonitorHeading" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold"/></DockPanel>
+        <ScrollViewer x:Name="MonitorScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"><Grid>
+         <StackPanel x:Name="MonitorDetails" Visibility="Collapsed">
+          <DockPanel Margin="0,3"><TextBlock Text="デバイス" Width="82" Style="{StaticResource MonitorLabel}"/><TextBlock x:Name="DeviceText" TextAlignment="Right" TextWrapping="Wrap"/></DockPanel>
+          <DockPanel Margin="0,3"><TextBlock Text="SDL認識" Style="{StaticResource MonitorLabel}"/><TextBlock x:Name="DetectedDevices" Style="{StaticResource MonitorValue}"/></DockPanel>
+          <ListBox x:Name="ModelPicker" Visibility="Collapsed" Margin="0,4" Background="Transparent" BorderThickness="0"
+                   AutomationProperties.Name="コントローラーを選択" SelectionChanged="ModelPicker_Changed"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+           <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+            <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+             <Border x:Name="Row" Padding="3,4" BorderThickness="0,0,0,1" BorderBrush="#43534B" Background="Transparent">
+              <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="20"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+               <Ellipse Width="11" Height="11" HorizontalAlignment="Left" Stroke="#91A298"/>
+               <Ellipse x:Name="SelectedDot" Width="5" Height="5" Margin="3,0,0,0" HorizontalAlignment="Left" Fill="#C4F483" Visibility="Hidden"/>
+               <TextBlock Grid.Column="1" Text="{Binding Caption}" Foreground="#EFF4EE" TextTrimming="CharacterEllipsis"/>
+               <TextBlock Grid.Column="2" Text="{Binding Status}" Foreground="#B6C4BC" FontSize="12" VerticalAlignment="Center"/>
+              </Grid>
+             </Border>
+             <ControlTemplate.Triggers>
+              <Trigger Property="IsSelected" Value="True"><Setter TargetName="SelectedDot" Property="Visibility" Value="Visible"/></Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#2B3932"/></Trigger>
+             </ControlTemplate.Triggers>
+            </ControlTemplate></Setter.Value></Setter>
+           </Style></ListBox.ItemContainerStyle>
+          </ListBox>
+          <DockPanel Margin="0,3"><TextBlock x:Name="TriggerNames" Text="ZL ／ ZR" Style="{StaticResource MonitorLabel}"/><TextBlock x:Name="TriggerValues" FontFamily="Consolas" Style="{StaticResource MonitorValue}"/></DockPanel>
+          <TextBlock x:Name="DeviceDetails" Margin="0,6,0,0" TextWrapping="Wrap" Style="{StaticResource MonitorLabel}"/>
+         </StackPanel>
+         <StackPanel x:Name="MonitorGuide" Visibility="Collapsed" Margin="0,0,6,0"><ItemsControl x:Name="MonitorBindings">
+          <ItemsControl.ItemTemplate><DataTemplate><Border BorderBrush="#43534B" BorderThickness="0,0,0,1" Padding="0,4"><DockPanel><TextBlock Width="78" Text="{Binding Name}" Style="{StaticResource MonitorLabel}"/><TextBlock Text="{Binding Value}" Style="{StaticResource MonitorValue}" TextWrapping="Wrap"/></DockPanel></Border></DataTemplate></ItemsControl.ItemTemplate>
+         </ItemsControl><TextBlock Text="IMEの変換・確定には、割り当てたSpace・Enterを使います。" Margin="0,10,0,0" TextWrapping="Wrap" Style="{StaticResource MonitorLabel}"/></StackPanel>
+         <StackPanel x:Name="MonitorBehavior" Visibility="Collapsed">
+          <DockPanel Margin="0,0,0,14"><ComboBox x:Name="HoldCombo" DockPanel.Dock="Right" Width="180" AutomationProperties.Name="行選択の保持"/><TextBlock Text="行選択の保持（共通）"/></DockPanel>
+          <Border BorderBrush="#43534B" BorderThickness="0,1,0,0" Padding="0,10,0,0"><DockPanel><ComboBox x:Name="BehaviorLayerCombo" Width="100" DockPanel.Dock="Right" AutomationProperties.Name="設定するレイヤー" SelectionChanged="BehaviorLayer_Changed"/><TextBlock Text="レイヤー別の操作" FontWeight="SemiBold"/></DockPanel></Border>
+          <CheckBox x:Name="RightOnlyCheck" Content="右スティック単独入力" ToolTipService.ShowOnDisabled="True" ToolTip="「配列・ボタン」の右スティックで割り当てます。"/>
+          <CheckBox x:Name="LeftOnlyCheck" Content="左だけで中央文字を入力"/><CheckBox x:Name="GroupButtonCenterCheck" Content="グループボタン単独で中央文字を入力"/>
+          <Border BorderBrush="#43534B" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0"><DockPanel><Button x:Name="BehaviorApply" Content="適用" DockPanel.Dock="Right" Click="Behavior_Click"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource MonitorButton}"><Style.Triggers><Trigger Property="IsEnabled" Value="True"><Setter Property="Background" Value="#C4F483"/><Setter Property="Foreground" Value="#19251C"/></Trigger></Style.Triggers></Style></Button.Style></Button><TextBlock Text="右スティックを中央に戻して確定" Style="{StaticResource MonitorLabel}"/></DockPanel></Border>
+          <ScrollViewer Height="42" Margin="0,5,0,0" VerticalScrollBarVisibility="Auto"><TextBlock x:Name="BehaviorError" Foreground="LightSalmon" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></ScrollViewer>
+         </StackPanel>
+        </Grid></ScrollViewer>
+       </Grid>
+      </Border>
+     </Grid>
+    </Grid>
+   </TabItem>
+   <TabItem Header="配列・ボタン" Width="78" x:Name="LayoutTab"><TabItem.Resources><ResourceDictionary Source="DetailStyles.xaml"/></TabItem.Resources><Grid>
+    <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="{StaticResource ControllerFooterHeight}"/></Grid.RowDefinitions>
+    <local:AssignmentEditor x:Name="VisualEditor"/>
+    <Border Grid.Row="1" Margin="20,0" Padding="0,2,0,0" BorderBrush="#4E5C54" BorderThickness="0,1,0,0">
+     <Grid>
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.5*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Button x:Name="LayoutMenuButton" Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center" Style="{StaticResource DetailIcon}" Background="#27342D" BorderBrush="#54635A" ToolTip="配列の操作" Click="LayoutMenu_Click">
+       <Button.ContextMenu>
+        <ContextMenu Placement="Top" VerticalOffset="-5" LayoutTransform="{DynamicResource DetachedPopupScale}" Background="#222E27" Foreground="#EFF5EF" BorderBrush="#68786B">
+         <ContextMenu.Template><ControlTemplate TargetType="ContextMenu"><Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="6" Padding="4"><ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/></Border></ControlTemplate></ContextMenu.Template>
+         <ContextMenu.ItemContainerStyle><Style TargetType="MenuItem">
+          <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="MenuItem">
+           <Border x:Name="ItemFace" Background="Transparent" Padding="12,7" CornerRadius="4"><ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/></Border>
+           <ControlTemplate.Triggers><Trigger Property="IsHighlighted" Value="True"><Setter TargetName="ItemFace" Property="Background" Value="#415547"/></Trigger></ControlTemplate.Triggers>
+          </ControlTemplate></Setter.Value></Setter>
+         </Style></ContextMenu.ItemContainerStyle>
+         <MenuItem x:Name="LoadPresetButton" Header="暫定配列を読み込む" Click="Default_Click"/>
+         <MenuItem x:Name="RevertLayoutButton" Header="変更をすべて取り消す" Click="Revert_Click"/>
+        </ContextMenu>
+       </Button.ContextMenu>
+       <Path Data="M2,3 H19 M2,8 H14 M2,13 H8 M12,13 L15,10 M12,13 L15,16 M12,13 H17 A3,3 0 0 1 17,19 H14" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Width="18" Height="18"/>
+      </Button>
+      <StackPanel Grid.Column="2" HorizontalAlignment="Right" Orientation="Horizontal" VerticalAlignment="Center">
+       <TextBlock x:Name="LayoutStatus" Foreground="#B7C6BC" FontSize="12" Width="74" Margin="0,0,10,0" TextAlignment="Right" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite"/>
+       <Button x:Name="LayoutUndo" Style="{StaticResource DetailIcon}" ToolTip="1手戻す" ToolTipService.ShowOnDisabled="True" Click="LayoutUndo_Click">
+        <Path Data="M8,4 L3,9 L8,14 M3,9 H13 A5,5 0 0 1 13,19 H10" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Stretch="Uniform" Width="18" Height="18"/>
+       </Button>
+       <Button x:Name="SaveLayoutButton" Style="{StaticResource DetailSave}" ToolTip="配列を適用して保存" Background="#C4F483" Margin="6,0,0,0" Click="Save_Click">
+        <Path Data="M3,2 H15 L19,6 V19 H3 Z M7,2 V8 H14 V2 M7,19 V12 H15 V19" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/>
+       </Button>
+      </StackPanel>
+      <TextBlock Grid.Column="1" x:Name="ErrorText" Style="{StaticResource FooterNotice}"/>
+     </Grid>
+    </Border>
    </Grid></TabItem>
-   <TabItem Header="補正・詳細"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="20">
-    <TextBlock Text="しきい値（0～1）・方向境界の余裕（度）" FontWeight="SemiBold"/>
-    <WrapPanel Margin="0,10,0,16"><StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="作動半径"/><TextBox x:Name="EngageBox"/></StackPanel><StackPanel Width="160" Margin="0,0,12,0"><TextBlock Text="中央復帰半径"/><TextBox x:Name="ReleaseBox"/></StackPanel><StackPanel Width="160"><TextBlock Text="角度の余裕"/><TextBox x:Name="AngleBox"/></StackPanel></WrapPanel>
-    <TextBlock Text="中央復帰半径 ＜ 作動半径、角度は0以上22.5未満。調整前に診断の静止軸値を確認してください。" TextWrapping="Wrap"/>
-    <Button Content="補正を適用して保存" Click="Threshold_Click" HorizontalAlignment="Left" Margin="0,12,0,20"/>
-    <TextBlock Text="HUD表示" FontWeight="SemiBold"/>
-    <TextBlock Text="HUD上端をドラッグして移動できます。透明度は25～100%。位置と透明度は再起動後も復元します。" TextWrapping="Wrap" Margin="0,5,0,8"/>
-    <WrapPanel Margin="0,0,0,18"><Button Content="右下" Click="HudRight_Click"/><Button Content="左下" Click="HudLeft_Click"/><TextBlock Text="透明度" VerticalAlignment="Center" Margin="10,0,7,0"/><Slider x:Name="HudOpacitySlider" Minimum="25" Maximum="100" Width="190" TickFrequency="5" IsSnapToTickEnabled="False" VerticalAlignment="Center"/><Button Content="HUD表示を保存" Click="HudSettings_Click" Margin="12,0,0,0"/></WrapPanel>
-    <TextBlock Text="JSONプロファイル（高度な編集）" FontWeight="SemiBold"/><TextBlock x:Name="PathText" TextWrapping="Wrap" Margin="0,5,0,8"/>
-    <TextBox x:Name="JsonBox" Height="190" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="12"/>
-    <WrapPanel Margin="0,12,0,12"><Button Content="現在の設定を表示" Click="JsonRefresh_Click"/><Button Content="JSONを適用して保存" Click="JsonApply_Click"/></WrapPanel>
-    <TextBlock Text="通常の割当、グループ名、文字変換は配列タブを使用できます。JSONではグループ追加や単発キー列の定義を編集できます。物理ボタンのBackspace長押しとShift保持に対応しています。他キーの長押し・トグル・マウス・複数修飾は未対応です。" TextWrapping="Wrap" Foreground="#556B63"/>
-   </StackPanel></ScrollViewer></TabItem>
+   <TabItem Header="補正・詳細" Width="74" x:Name="DetailsTab"><TabItem.Resources><ResourceDictionary Source="DetailStyles.xaml"/></TabItem.Resources>
+    <Grid><ScrollViewer x:Name="DetailsSurface" Focusable="True" IsTabStop="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><Grid Margin="10,4,10,10" TextElement.Foreground="#EFF5EE">
+     <StackPanel x:Name="DetailsHome">
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.48*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <Border x:Name="CalibrationCard" Padding="10,10,10,2" Style="{StaticResource DetailCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="181"/><RowDefinition Height="10"/><RowDefinition Height="36"/><RowDefinition Height="{StaticResource DetailStatusRowHeight}"/></Grid.RowDefinitions><TextBlock Text="スティック補正" Style="{StaticResource DetailPanelTitle}"/>
+        <Grid Grid.Row="1" Margin="0,13,0,12"><Grid.ColumnDefinitions><ColumnDefinition Width=".55*"/><ColumnDefinition Width="8"/><ColumnDefinition Width="*" MinWidth="180"/></Grid.ColumnDefinitions>
+         <StackPanel VerticalAlignment="Center"><local:CalibrationDiagram x:Name="CalibrationPlot" Height="154" AutomationProperties.Name="右方向を入力中の判定範囲"/><TextBlock Text="右方向を入力中の例" HorizontalAlignment="Center" Foreground="#BDC9C1" FontSize="12"/></StackPanel>
+         <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <StackPanel Margin="0,2,0,3"><DockPanel><TextBox x:Name="EngageBox" DockPanel.Dock="Right" Style="{StaticResource DetailNumber}" AutomationProperties.Name="作動半径" Foreground="#A9C6FF"/><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Line X2="12" Stroke="#A9C6FF" StrokeThickness="2" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="作動半径" FontSize="13" Foreground="#A9C6FF"/></StackPanel></DockPanel><local:RailSlider x:Name="EngageSlider" AutomationProperties.Name="作動半径のスライダー" Style="{StaticResource DetailSlider}" Foreground="#A9C6FF" Maximum="1" TickFrequency="0.01" SmallChange="0.01" IsSnapToTickEnabled="True"/></StackPanel>
+          <StackPanel Margin="0,2,0,3"><DockPanel><TextBox x:Name="ReleaseBox" DockPanel.Dock="Right" Style="{StaticResource DetailNumber}" AutomationProperties.Name="中央復帰半径" Foreground="#80E1CA"/><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Line X2="12" Stroke="#80E1CA" StrokeThickness="2" StrokeDashArray="2 1" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="中央復帰半径" FontSize="13" Foreground="#80E1CA"/></StackPanel></DockPanel><local:RailSlider x:Name="ReleaseSlider" AutomationProperties.Name="中央復帰半径のスライダー" Style="{StaticResource DetailSlider}" Foreground="#80E1CA" Maximum="1" TickFrequency="0.01" SmallChange="0.01" IsSnapToTickEnabled="True"/></StackPanel>
+          <StackPanel Margin="0,2,0,3"><DockPanel><TextBox x:Name="AngleBox" DockPanel.Dock="Right" Style="{StaticResource DetailNumber}" AutomationProperties.Name="方向境界の余裕 (°)" Foreground="#FFCA86"/><StackPanel Orientation="Horizontal" VerticalAlignment="Center"><Path Data="M0,8 L12,0 L12,6 Z" Fill="#FFCA86" VerticalAlignment="Center" Margin="0,0,5,0"/><TextBlock Text="方向境界の余裕 (°)" FontSize="13" Foreground="#FFCA86"/></StackPanel></DockPanel><local:RailSlider x:Name="AngleSlider" AutomationProperties.Name="方向境界の余裕 (°)のスライダー" Style="{StaticResource DetailSlider}" Foreground="#FFCA86" Maximum="22.49" TickFrequency="0.01" SmallChange="0.01" IsSnapToTickEnabled="True"/></StackPanel>
+         </StackPanel></Grid>
+        <DockPanel Grid.Row="3"><Button x:Name="CalibrationReset" Click="CalibrationReset_Click" Style="{StaticResource DetailIcon}" ToolTip="デフォルトに戻す" HorizontalAlignment="Left"><Path Data="M3,4 H17 M3,9 H11 M3,14 H7 M12,13 L15,10 M12,13 L15,16 M12,13 H18 A3,3 0 0 1 18,19 H15" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/></Button><StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="CalibrationUndo" Click="CalibrationUndo_Click" Style="{StaticResource DetailIcon}" ToolTip="1手戻す" Margin="0,0,5,0"><Path Data="M8,4 L3,9 L8,14 M3,9 H13 A5,5 0 0 1 13,19 H10" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/></Button><Button x:Name="CalibrationSave" Click="Threshold_Click" Style="{StaticResource DetailSave}" ToolTip="適用して保存" Background="#B8CAFF"><Path Data="M3,2 H15 L19,6 V19 H3 Z M7,2 V8 H14 V2 M7,19 V12 H15 V19" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/></Button></StackPanel></DockPanel>
+        <DockPanel Grid.Row="4" VerticalAlignment="Center" HorizontalAlignment="Left"><Ellipse x:Name="CalibrationPending" Width="6" Height="6" Fill="#A6B1AD" Margin="0,0,6,0" Visibility="Collapsed"/><TextBlock x:Name="CalibrationStatus" Foreground="#C0CEC6" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+       </Grid></Border>
+       <Border x:Name="HudCard" Grid.Column="2" Padding="10,10,10,2" Style="{StaticResource DetailCard}"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*" MinHeight="181"/><RowDefinition Height="10"/><RowDefinition Height="36"/><RowDefinition Height="{StaticResource DetailStatusRowHeight}"/></Grid.RowDefinitions><TextBlock Text="HUD表示" Style="{StaticResource DetailPanelTitle}"/>
+        <Grid Grid.Row="1" VerticalAlignment="Center"><Grid.ColumnDefinitions><ColumnDefinition Width=".65*"/><ColumnDefinition Width="1.35*" MinWidth="135"/></Grid.ColumnDefinitions><Grid.RowDefinitions><RowDefinition Height="52"/><RowDefinition Height="52"/><RowDefinition Height="52"/></Grid.RowDefinitions>
+         <TextBlock Text="表示" VerticalAlignment="Center"/><CheckBox x:Name="DetailsHudCheck" Grid.Column="1" HorizontalAlignment="Left" Style="{StaticResource HudSwitch}" Click="Hud_Click" AutomationProperties.Name="HUDを表示"/>
+         <TextBlock Grid.Row="1" Text="表示形式" VerticalAlignment="Center"/><Border Grid.Row="1" Grid.Column="1" HorizontalAlignment="Left" VerticalAlignment="Center" BorderBrush="#515555" BorderThickness="1" CornerRadius="8" Background="#1D2020" Padding="2"><Grid Height="27">
+          <Border x:Name="FormatIndicator" Background="#BBD0B1" CornerRadius="6" Width="58" HorizontalAlignment="Left"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform></Border>
+          <StackPanel Orientation="Horizontal"><RadioButton x:Name="SimpleFormat" Content="シンプル" Style="{StaticResource FormatOption}" Width="58" FontSize="12" GroupName="HudFormat" Checked="HudFormat_Changed"/><RadioButton x:Name="WindowFormat" Content="ウィンドウ" Width="70" Style="{StaticResource FormatOption}" FontSize="12" GroupName="HudFormat" Checked="HudFormat_Changed"/></StackPanel>
+         </Grid></Border>
+         <TextBlock Grid.Row="2" Text="透明度" VerticalAlignment="Center"/><DockPanel Grid.Column="1" Grid.Row="2" VerticalAlignment="Center"><TextBlock DockPanel.Dock="Right" x:Name="OpacityValue" Width="42" TextAlignment="Right"/><local:RailSlider x:Name="HudOpacitySlider" Style="{StaticResource DetailSlider}" AutomationProperties.Name="HUDの透明度" Foreground="#C4F483" Minimum="25" Maximum="100" TickFrequency="1" SmallChange="1" IsSnapToTickEnabled="True"/></DockPanel>
+        </Grid><Button x:Name="HudReset" Click="HudReset_Click" Style="{StaticResource DetailIcon}" ToolTip="デフォルトに戻す" Grid.Row="3" HorizontalAlignment="Left"><Path Data="M3,4 H17 M3,9 H11 M3,14 H7 M12,13 L15,10 M12,13 L15,16 M12,13 H18 A3,3 0 0 1 18,19 H15" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/></Button>
+        <TextBlock Grid.Row="4" x:Name="HudError" VerticalAlignment="Center" FontSize="12" Foreground="LightSalmon" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+       </Grid></Border>
+      </Grid><Grid Margin="0,14,0,0">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.5*"/><ColumnDefinition/></Grid.ColumnDefinitions><Button x:Name="OpenJson" Grid.Column="0" HorizontalAlignment="Left" Click="ToggleJson_Click" Content="JSONプロファイル" Style="{StaticResource DetailButton}" AutomationProperties.Name="JSONプロファイル"/>
+       <TextBlock Grid.Column="1" x:Name="DetailsNotice" Style="{StaticResource FooterNotice}"/>
+      </Grid>
+     </StackPanel>
+    </Grid></ScrollViewer>
+    <Grid x:Name="JsonPage" Visibility="Collapsed" Margin="20,12,20,12" TextElement.Foreground="#EFF5EE">
+     <Grid.Resources>
+      <Style x:Key="JsonAction" TargetType="Button">
+       <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
+       <Setter Property="Height" Value="48"/><Setter Property="Margin" Value="0"/><Setter Property="Foreground" Value="#EFF5EF"/>
+       <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+        <Border x:Name="ActionFace" Background="Transparent" BorderBrush="#42534A" BorderThickness="0,0,0,1" Padding="4,0">
+         <DockPanel><Path Width="17" Height="17" Stretch="Uniform" Data="{Binding Tag,RelativeSource={RelativeSource TemplatedParent}}" Stroke="{TemplateBinding Foreground}" StrokeThickness="1.6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" VerticalAlignment="Center"/>
+          <Path DockPanel.Dock="Right" Data="M1,1 L6,6 1,11" Stroke="#B1C0B7" StrokeThickness="1.5" VerticalAlignment="Center"/>
+          <ContentPresenter Margin="8,0" VerticalAlignment="Center"/>
+         </DockPanel>
+        </Border><ControlTemplate.Triggers>
+         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="ActionFace" Property="Background" Value="#233129"/></Trigger>
+         <Trigger Property="IsPressed" Value="True"><Setter TargetName="ActionFace" Property="Background" Value="#34463B"/></Trigger>
+        </ControlTemplate.Triggers>
+       </ControlTemplate></Setter.Value></Setter>
+      </Style>
+     </Grid.Resources>
+     <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="45"/><RowDefinition/><RowDefinition Height="48"/></Grid.RowDefinitions>
+     <Border BorderBrush="#42534A" BorderThickness="0,0,0,1"><StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+      <Button x:Name="CloseJson" Style="{StaticResource PageBackButton}" ToolTip="補正・詳細に戻る" Click="ToggleJson_Click"/>
+      <TextBlock Text="JSONプロファイル" Margin="4,0,0,0" VerticalAlignment="Center" FontSize="17" FontWeight="SemiBold"/>
+     </StackPanel></Border>
+     <Grid x:Name="JsonOverview" Grid.Row="1" Grid.RowSpan="2" VerticalAlignment="Center">
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel VerticalAlignment="Center" Margin="15,0,0,0">
+       <StackPanel.RenderTransform><TranslateTransform Y="-30"/></StackPanel.RenderTransform>
+       <Grid Height="46">
+        <Viewbox Width="18" HorizontalAlignment="Left" VerticalAlignment="Bottom">
+         <Path Width="42" Height="46" Stretch="Uniform" Stroke="#C4F483" StrokeThickness="1.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M5,2 H15 L22,9 V23 H5 Z M15,2 V9 H22 M11,12 Q9,12 9,14 V15 Q9,16 7.5,16 Q9,16 9,17 V18 Q9,20 11,20 M15,12 Q17,12 17,14 V15 Q17,16 18.5,16 Q17,16 17,17 V18 Q17,20 15,20"/>
+        </Viewbox>
+       </Grid>
+       <Grid Height="26.6" Margin="0,10,0,0">
+        <Grid.Resources>
+         <Style x:Key="NameAction" TargetType="Button" BasedOn="{StaticResource DetailIcon}">
+          <Setter Property="Width" Value="25"/><Setter Property="Height" Value="25"/>
+          <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
+         </Style>
+        </Grid.Resources>
+        <DockPanel x:Name="ProfileNameDisplay" HorizontalAlignment="Left">
+         <Button x:Name="RenameProfile" DockPanel.Dock="Right" Margin="4,0,0,0" Style="{StaticResource NameAction}" Click="RenameProfile_Click" ToolTip="プロファイル名を変更">
+          <Path Data="M2,14 L3,10 12,1 15,4 6,13 Z" Stroke="#B1C0B7" StrokeThickness="1.5" StrokeLineJoin="Round"/>
+         </Button>
+         <TextBlock x:Name="JsonProfileName" VerticalAlignment="Center" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}"/>
+        </DockPanel>
+        <DockPanel x:Name="ProfileNameEditor" Visibility="Collapsed" VerticalAlignment="Center">
+         <Button x:Name="CancelProfileName" Content="×" DockPanel.Dock="Right" Style="{StaticResource NameAction}" Click="CancelProfileName_Click" ToolTip="名前の変更を取り消す"/>
+         <Button x:Name="SaveProfileName" Content="✓" DockPanel.Dock="Right" Style="{StaticResource NameAction}" Click="SaveProfileName_Click" ToolTip="名前を保存"/>
+         <TextBox x:Name="ProfileNameBox" Height="25" Padding="3,1" VerticalContentAlignment="Center" Background="#15201A" Foreground="#EFF5EE" CaretBrush="White" BorderBrush="#718679" AutomationProperties.Name="プロファイル名" KeyDown="ProfileNameBox_KeyDown"/>
+        </DockPanel>
+       </Grid>
+       <TextBlock x:Name="PathText" Margin="0,4,0,0" FontFamily="Consolas" FontSize="12" TextTrimming="CharacterEllipsis">
+        <Hyperlink x:Name="OpenProfileFolder" Click="OpenProfileFolder_Click" AutomationProperties.Name="保存先フォルダーを開く" ToolTip="{Binding ToolTip,ElementName=PathText}">
+         <Hyperlink.Style>
+          <Style TargetType="Hyperlink">
+           <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
+           <Setter Property="Foreground" Value="#B1C0B7"/>
+           <Style.Triggers>
+            <Trigger Property="IsMouseOver" Value="True"><Setter Property="Foreground" Value="#C4F483"/></Trigger>
+           </Style.Triggers>
+          </Style>
+         </Hyperlink.Style>
+         <Run x:Name="ProfileFileLabel"/>
+        </Hyperlink>
+       </TextBlock>
+      </StackPanel>
+      <Border Grid.Column="2" BorderBrush="#879C79" BorderThickness="2,0,0,0" Padding="18,0,0,0"><StackPanel>
+       <StackPanel.RenderTransform><TranslateTransform Y="-7"/></StackPanel.RenderTransform>
+       <Button x:Name="JsonExport" Content="JSON出力" Style="{StaticResource JsonAction}" Tag="M3,14 V20 H21 V14 M12,16 V3 M7,8 L12,3 17,8" Click="JsonExport_Click" ToolTip="現在適用中の設定をファイルに書き出す"/>
+       <Button x:Name="JsonImport" Content="取り込み" Style="{StaticResource JsonAction}" Tag="M3,14 V20 H21 V14 M12,3 V16 M7,11 L12,16 17,11" Click="JsonImport_Click" ToolTip="JSONファイルを選んで適用する"/>
+       <Button x:Name="JsonEdit" Content="本文を編集" Style="{StaticResource JsonAction}" Tag="M13,4 H4 V21 H21 V12 M9,16 L10,12 19,3 22,6 13,15 Z" Click="JsonEdit_Click"/>
+      </StackPanel></Border>
+     </Grid>
+     <DockPanel x:Name="JsonEditorHeader" Grid.Row="1" Visibility="Collapsed" VerticalAlignment="Center">
+      <Button x:Name="JsonEditorClose" ToolTip="プロファイルの概要に戻る" Style="{StaticResource PageBackButton}" Click="JsonEdit_Click"/>
+      <TextBlock Text="本文を編集" Margin="4,0,0,0" VerticalAlignment="Center" FontWeight="SemiBold"/>
+     </DockPanel>
+     <TextBox Grid.Row="2" x:Name="JsonBox" Visibility="Collapsed" Margin="0,4" AutomationProperties.Name="JSONプロファイル本文" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="13" Background="#15201A" BorderBrush="#526259" Foreground="#D2E7CC" CaretBrush="White">
+      <TextBox.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="OrbitScrollBarStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+       <Style TargetType="ScrollBar" BasedOn="{StaticResource OrbitScrollBar}"><Style.Triggers><Trigger Property="Orientation" Value="Horizontal">
+        <Setter Property="Height" Value="16"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+         <Grid Background="#15201A"><Track x:Name="PART_Track" Orientation="Horizontal">
+          <Track.DecreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageLeftCommand}" Style="{StaticResource ScrollPage}"/></Track.DecreaseRepeatButton>
+          <Track.Thumb><Thumb><Thumb.Template><ControlTemplate TargetType="Thumb"><Grid Background="Transparent"><Border Height="5" CornerRadius="3" Background="#70867A" Margin="2,0"/></Grid></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+          <Track.IncreaseRepeatButton><RepeatButton Command="{x:Static ScrollBar.PageRightCommand}" Style="{StaticResource ScrollPage}"/></Track.IncreaseRepeatButton>
+         </Track></Grid>
+        </ControlTemplate></Setter.Value></Setter>
+       </Trigger></Style.Triggers></Style>
+      </ResourceDictionary></TextBox.Resources>
+     </TextBox>
+     <Border Grid.Row="3" BorderBrush="#42534A" BorderThickness="0,1,0,0" Padding="0,8,0,0"><Grid VerticalAlignment="Center">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="1.5*"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Button x:Name="JsonRefresh" Visibility="{Binding Visibility,ElementName=JsonEditorActions}" Grid.Column="0" HorizontalAlignment="Left" Content="現在の設定を表示" Style="{StaticResource DetailButton}" AutomationProperties.Name="現在の設定を表示" Click="JsonRefresh_Click"/>
+      <StackPanel x:Name="JsonEditorActions" Grid.Column="2" HorizontalAlignment="Right" Orientation="Horizontal" Visibility="Collapsed">
+       <Button x:Name="JsonUndo" Click="JsonUndo_Click" Style="{StaticResource DetailIcon}" ToolTip="1手戻す" Margin="0,0,5,0"><Path Data="M8,4 L3,9 L8,14 M3,9 H13 A5,5 0 0 1 13,19 H10" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/></Button><Button x:Name="JsonSave" Click="JsonApply_Click" Style="{StaticResource DetailSave}" ToolTip="適用して保存" Background="#C4F483"><Path Data="M3,2 H15 L19,6 V19 H3 Z M7,2 V8 H14 V2 M7,19 V12 H15 V19" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.7" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" Stretch="Uniform" Width="18" Height="18"/></Button>
+      </StackPanel>
+      <Grid Grid.Column="1">
+       <TextBlock x:Name="JsonStatus" Margin="6,0" TextAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" Foreground="#C0CEC6" AutomationProperties.LiveSetting="Polite"/>
+       <TextBlock TextAlignment="Center"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource FooterNotice}">
+        <Setter Property="Visibility" Value="Collapsed"/><Style.Triggers>
+         <DataTrigger Binding="{Binding Text,ElementName=JsonStatus}" Value=""><Setter Property="Visibility" Value="Visible"/></DataTrigger>
+        </Style.Triggers>
+       </Style></TextBlock.Style></TextBlock>
+      </Grid>
+     </Grid></Border>
+    </Grid></Grid></TabItem>
   </TabControl>
-  <TextBlock Grid.Row="3" Text="入力文章は保存しません。OS送出済みはIMEの受理・確定を保証しません。試用手順は同梱のTRYOUT.mdを参照。" FontSize="12" Foreground="#556B63" Margin="0,12,0,0" TextWrapping="Wrap"/>
+  <Grid>
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" SharedSizeGroup="BrandSpace"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <StackPanel x:Name="Brand" Margin="16,0,13,0" VerticalAlignment="Center" Orientation="Horizontal">
+    <Grid x:Name="BrandIcon" Width="16" Height="16" Margin="0,0,8,0"><Ellipse Stroke="#C1F487" StrokeThickness="1.8"/><Ellipse Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="#C1F487" Stroke="#151F1A" StrokeThickness="1.5"/></Grid>
+    <TextBlock x:Name="BrandName" Text="DualStickInput" Width="93" FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold" Foreground="#EFF3ED"/>
+   </StackPanel>
+   <StackPanel Grid.Column="2" Margin="0,0,8,0" Orientation="Horizontal" VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+    <Border x:Name="UsbStatus" Width="26" Height="30" Background="Transparent" AutomationProperties.Name="{Binding ToolTip,RelativeSource={RelativeSource Self}}">
+     <Viewbox Width="17" Height="17">
+      <!-- Lucide USB, 24-unit viewBox used by the approved preview. -->
+      <Canvas Width="24" Height="24">
+       <Path x:Name="UsbGlyph" Style="{StaticResource UsbGlyphStyle}" StrokeThickness="2" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+         Data="M9,7 A1,1 0 1 0 11,7 A1,1 0 1 0 9,7 Z M3,20 A1,1 0 1 0 5,20 A1,1 0 1 0 3,20 Z
+               M4.7,19.3 L19,5 M21,3 l-3,1 2,2 Z M9.26,7.68 L5,12 7,17 M10,14 l5,2 3.5,-3.5 M18,12 l1,-1 1,1 -1,1 Z"/>
+      </Canvas>
+     </Viewbox>
+    </Border>
+    <Button x:Name="InputToggleButton" Margin="0,0,22,0" AutomationProperties.Name="コントローラー入力" Style="{StaticResource InputPowerButton}" Click="InputToggle_Click"/>
+    <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="最小化" Click="Minimize_Click"/>
+    <Button x:Name="MaximizeButton" Margin="6,0,6,0" Click="Maximize_Click"><Button.Style><Style TargetType="Button" BasedOn="{StaticResource CaptionButton}">
+     <Setter Property="Content" Value="&#xE922;"/><Setter Property="ToolTip" Value="最大化"/>
+     <Style.Triggers><DataTrigger Binding="{Binding WindowState,RelativeSource={RelativeSource AncestorType=Window}}" Value="Maximized"><Setter Property="Content" Value="&#xE923;"/><Setter Property="ToolTip" Value="元のサイズに戻す"/></DataTrigger></Style.Triggers>
+    </Style></Button.Style></Button>
+    <Button x:Name="CloseButton" Style="{StaticResource CaptionButton}" Content="&#xE8BB;" ToolTip="閉じる" Click="Close_Click"/>
+   </StackPanel>
+  </Grid>
+ </Grid>
+ </Viewbox>
  </Grid>
 </Window>

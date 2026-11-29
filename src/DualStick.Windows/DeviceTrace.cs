@@ -29,7 +29,7 @@ internal static class DeviceTrace
             var state=new TextBlock { FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(18,0,18,18) };
             window=new Window
             {
-                Title="DualStick 実出力経路診断",Width=760,Height=280,Topmost=true,
+                Title="DualStickInput 実出力経路診断",Width=760,Height=280,Topmost=true,
                 Content=new StackPanel
                 {
                     Children=
@@ -53,12 +53,12 @@ internal static class DeviceTrace
                     var loaded=host.GetProfile();
                     var latinButton=loaded.LatinLayers.SingleOrDefault(binding=>binding.Button=="L");
                     var latinGroup=latinButton is null ? null : loaded.LatinGroups.SingleOrDefault(group=>group.Id==latinButton.GroupId);
-                    log.Add($"PROFILE path={host.ProfilePath} version={loaded.Version} mode={loaded.Options.CommitMode} pause={loaded.PauseButton} " +
+                    log.Add($"PROFILE path={host.ProfilePath} version={loaded.Version} " +
                         $"kanaHome={loaded.Buttons.GetValueOrDefault("Home") ?? "<none>"} latinHome={loaded.LatinButtons.GetValueOrDefault("Home") ?? "<none>"} " +
                         $"latinGroupButton=L->{latinButton?.GroupId ?? "<none>"} center={latinGroup?.CenterAction ?? "<none>"} groupButtonCenter={loaded.LatinControls.OnReturnGroupButtonCenter}");
                     using var focus=new FocusMonitor();
                     using var input=new SdlInput();
-                    host.RequestStart();
+                    host.ToggleInput();
                     var deadline=DateTime.UtcNow.AddSeconds(60);
                     HashSet<string>? previousButtons=null;
                     InputLayer? previousLayer=null;
@@ -151,7 +151,6 @@ internal static class DeviceTrace
         {
             var profilePath=Path.Combine(directory,"device-comparison-profile.json");
             var profile=Profile.Japanese();
-            profile.Options=profile.Options with { CommitMode=CommitMode.OnReturn };
             profile.LatinControls.OnReturnGroupButtonCenter=true;
             profile.LatinLayers=[new("L",profile.LatinLeft[Direction.NorthWest])];
             profile.Buttons["Home"]="layer:toggle";
@@ -169,7 +168,7 @@ internal static class DeviceTrace
             var state=new TextBlock { FontSize=15,TextWrapping=TextWrapping.Wrap,Margin=new Thickness(18,0,18,18) };
             window=new Window
             {
-                Title="DualStick USB入力比較診断",Width=720,Height=260,Topmost=true,
+                Title="DualStickInput USB入力比較診断",Width=720,Height=260,Topmost=true,
                 Content=new StackPanel
                 {
                     Children=
@@ -194,7 +193,7 @@ internal static class DeviceTrace
                     var loaded=actualHost.GetProfile();
                     var latinButton=loaded.LatinLayers.Single(binding=>binding.Button=="L");
                     var latinGroup=loaded.LatinGroups.Single(group=>group.Id==latinButton.GroupId);
-                    log.Add($"PROFILE version={loaded.Version} mode={loaded.Options.CommitMode} pause={loaded.PauseButton} " +
+                    log.Add($"PROFILE version={loaded.Version} " +
                         $"kanaHome={loaded.Buttons.GetValueOrDefault("Home") ?? "<none>"} latinHome={loaded.LatinButtons.GetValueOrDefault("Home") ?? "<none>"} " +
                         $"latinGroupButton=L->{latinButton.GroupId} center={latinGroup.CenterAction ?? "<none>"} groupButtonCenter={loaded.LatinControls.OnReturnGroupButtonCenter}");
 
@@ -208,7 +207,7 @@ internal static class DeviceTrace
                         log.Add(Format(stage,"SYNTHETIC",frame,now,now,focus,snapshot,syntheticKeyboard.EventCount));
                         return snapshot;
                     }
-                    syntheticHost.RequestStart();SyntheticStep("neutral",neutral);
+                    syntheticHost.ToggleInput();SyntheticStep("neutral",neutral);
                     SyntheticStep("Home-down",neutral with {Buttons=new HashSet<string>{"Home"}});
                     SyntheticStep("Home-up",neutral);
                     SyntheticStep("L-down",neutral with {Buttons=new HashSet<string>{"L"}});
@@ -221,7 +220,7 @@ internal static class DeviceTrace
                     instruction.Text="実USB比較：全操作を離す → Homeを1回押して離す → Lを短く押して離してください。制限時間は45秒です。";
                     state.Text="USB入力を待っています。";
                     using var input=new SdlInput();
-                    actualHost.RequestStart();
+                    actualHost.ToggleInput();
                     var deadline=DateTime.UtcNow.AddSeconds(45);
                     HashSet<string>? previousButtons=null;
                     InputLayer? previousLayer=null;
@@ -298,7 +297,7 @@ internal static class DeviceTrace
         if(!condition) throw new InvalidOperationException(message);
     }
 
-    private sealed class RecordingKeyboard : IKeyboardBackend
+    internal sealed class RecordingKeyboard : IKeyboardBackend
     {
         public int EventCount { get; private set; }
         public bool IsPhysicallyDown(ushort key) => false;

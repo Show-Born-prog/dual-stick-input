@@ -5,6 +5,15 @@ namespace DualStick.Windows;
 
 internal static class Native
 {
+    [DllImport("dwmapi.dll")]
+    private static extern int DwmSetWindowAttribute(nint hwnd, int attribute, in int value, int size);
+
+    internal static void RequestRoundedCorners(nint hwnd)
+    {
+        const int dwmWindowCornerPreference = 33, dwmRound = 2;
+        _ = DwmSetWindowAttribute(hwnd, dwmWindowCornerPreference, dwmRound, sizeof(int));
+    }
+
     [StructLayout(LayoutKind.Explicit, Size=40)] internal struct Input
     {
         [FieldOffset(0)] public uint Type;
@@ -20,6 +29,10 @@ internal static class Native
         public nint Active, Focus, Capture, Menu, MoveSize, Caret;
         public int Left, Top, Right, Bottom;
     }
+    [StructLayout(LayoutKind.Sequential)] internal struct WindowRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
     [StructLayout(LayoutKind.Sequential)] internal struct Message
     {
         public nint Window; public uint Id; public nuint WParam; public nint LParam;
@@ -29,6 +42,8 @@ internal static class Native
     [DllImport("user32.dll", SetLastError=true)] internal static extern uint SendInput(uint count, Input[] inputs, int size);
     [DllImport("user32.dll")] internal static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] internal static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool ScreenToClient(nint hwnd, ref System.Drawing.Point point);
+    [DllImport("user32.dll", EntryPoint="SendMessageW")] internal static extern nint SendMessage(nint hwnd, int message, nint wParam, nint lParam);
     [DllImport("user32.dll")] internal static extern uint GetWindowThreadProcessId(nint hwnd, out uint process);
     [DllImport("user32.dll")] [return: MarshalAs(UnmanagedType.Bool)] internal static extern bool GetGUIThreadInfo(uint thread, ref GuiInfo info);
     [DllImport("user32.dll")] internal static extern nint GetAncestor(nint hwnd, uint flags);

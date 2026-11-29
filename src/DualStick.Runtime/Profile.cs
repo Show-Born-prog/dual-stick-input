@@ -1,36 +1,46 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using DualStick.Core;
 
 namespace DualStick.Runtime;
 
-public enum ActionKind { Keys, SmallTransform, VoicingTransform, CombinedTransform, Text, ToggleInputLayer, SetLatinLayer, SetKanaLayer }
+public enum ActionKind { Keys, SmallTransform, VoicingTransform, CombinedTransform, Text, ToggleInputLayer, SetLatinLayer, SetKanaLayer, ToggleHud, ToggleInput }
 public enum InputLayer { Kana, Latin }
-public sealed record ActionBinding(string Label, string[] Keys, ActionKind Kind = ActionKind.Keys, string? Text = null);
+public sealed record ActionBinding(string Label, string[] Keys, ActionKind Kind = ActionKind.Keys, string? Text = null)
+{
+    [JsonIgnore]
+    public bool PhysicalButtonOnly => Kind is ActionKind.ToggleHud or ActionKind.ToggleInput;
+}
 public sealed class LayerControls
 {
-    public string ConfirmButton { get; set; }="ZR";
-    public string CenterButton { get; set; }="LS";
-    public string CancelButton { get; set; }="Minus";
+    public string? CenterButton { get; set; }="LS";
+    public string? CancelButton { get; set; }="Minus";
     public string? OnReturnRightOnlyGroup { get; set; }
     public bool OnReturnLeftCenter { get; set; }
     public bool OnReturnGroupButtonCenter { get; set; }
 }
 public sealed class HudSettings
 {
+    // Older window-style profiles omit DialsOnly. Use an explicit preset for new profiles and reset.
+    public static HudSettings DefaultDisplay() => new() { DialsOnly = true };
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool DialsOnly { get; set; }
     public double Opacity { get; set; } = 0.92;
     public double? Left { get; set; }
     public double? Top { get; set; }
 }
 public sealed class Profile
 {
-    public int Version { get; set; } = 3;
+    private const string HudToggleActionId = "hud:toggle";
+    public int Version { get; set; } = 4;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ControllerModel { get; set; }
     public string Name { get; set; } = "日本語・暫定配列";
     public EngineOptions Options { get; set; } = new()
     {
-        ConfirmButton = "ZR", CenterButton = "LS", CancelButton = "Minus"
+        CenterButton = "LS", CancelButton = "Minus"
     };
-    public string PauseButton { get; set; } = "Plus";
     public Dictionary<Direction, string> Left { get; set; } = [];
     public List<GroupBinding> Groups { get; set; } = [];
     public List<LayerButton> Layers { get; set; } = [];
@@ -43,6 +53,9 @@ public sealed class Profile
     public List<LayerButton> LatinLayers { get; set; } = [];
     public Dictionary<string,string> LatinButtons { get; set; } = [];
     public LayerControls LatinControls { get; set; } = new();
+    // Retain the source's assignments while standalone input is disabled.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Dictionary<InputLayer, string>? DisabledRightOnlyGroups { get; set; }
     public HudSettings Hud { get; set; } = new();
 
     public static readonly string[] PhysicalButtons =
@@ -56,7 +69,7 @@ public sealed class Profile
 
     public InputEngine CreateEngine(InputLayer inputLayer = InputLayer.Kana)
     {
-        if (Version != 3) throw new ArgumentException("未対応のプロファイル形式です。");
+        if (Version != 4) throw new ArgumentException("未対応のプロファイル形式です。");
         if(!Enum.IsDefined(inputLayer)) throw new ArgumentException("未対応の入力レイヤーです。");
         if (string.IsNullOrWhiteSpace(Name)) throw new ArgumentException("配列名が空です。");
         if (Groups is null || Left is null || Layers is null || Buttons is null || Actions is null || Options is null
@@ -72,10 +85,14 @@ public sealed class Profile
         if(!Groups.Select(group=>group.Id).ToHashSet(StringComparer.Ordinal)
             .SetEquals(LatinGroups.Select(group=>group.Id)))
             throw new ArgumentException("かな・英字レイヤーのグループIDを一致させてください。");
+        if (DisabledRightOnlyGroups?.Any(entry => !Enum.IsDefined(entry.Key)
+            || ControlsFor(entry.Key).OnReturnRightOnlyGroup != null
+            || !GroupsFor(entry.Key).Any(group => group.Id == entry.Value)) == true)
+            throw new ArgumentException("無効にした右スティック単独入力の割当が不正です。");
         var assignedButtons = AssignedPhysicalButtons(InputLayer.Kana).Concat(AssignedPhysicalButtons(InputLayer.Latin)).ToArray();
-        if (!PhysicalButtons.Contains(PauseButton) || assignedButtons.Contains(PauseButton)
-            || assignedButtons.Any(button => !PhysicalButtons.Contains(button)))
-            throw new ArgumentException("停止ボタンの重複、または未対応の物理ボタンです。");
+        static bool KnownButton(string id)=>PhysicalButtons.Contains(id) || id is "Touchpad" or "FnLeft" or "FnRight";
+        if (assignedButtons.Any(button => !KnownButton(button)))
+            throw new ArgumentException("未対応の物理ボタンです。");
         foreach (var action in Actions)
         {
             if (string.IsNullOrWhiteSpace(action.Key) || action.Value is null || string.IsNullOrWhiteSpace(action.Value.Label)
@@ -88,19 +105,25 @@ public sealed class Profile
                 throw new ArgumentException("アクションの表示名・種類・単発キーが不正です。");
             foreach (var key in action.Value.Keys) _ = KeyCatalog.Resolve(key);
         }
-        foreach (var id in Groups.Concat(LatinGroups).SelectMany(g => g.Slots.Values.Concat(g.CenterAction is { } c ? [c] : []))
-            .Concat(Buttons.Values).Concat(LatinButtons.Values))
+        var slotActions = Groups.Concat(LatinGroups).SelectMany(g => g.Slots.Values.Concat(g.CenterAction is { } c ? [c] : []));
+        foreach (var id in slotActions)
+        {
+            if (!Actions.TryGetValue(id,out var action)) throw new ArgumentException($"未定義アクション：{id}");
+            if (action.PhysicalButtonOnly) throw new ArgumentException($"{action.Label}は物理ボタンに割り当ててください。");
+        }
+        foreach (var id in Buttons.Values.Concat(LatinButtons.Values))
             if (!Actions.ContainsKey(id)) throw new ArgumentException($"未定義アクション：{id}");
         var kana=new InputEngine(OptionsFor(InputLayer.Kana),Groups,Left,Layers,Buttons,HoldableDirectActions);
         var latin=new InputEngine(OptionsFor(InputLayer.Latin),LatinGroups,LatinLeft,LatinLayers,LatinButtons,HoldableDirectActions);
         return inputLayer==InputLayer.Kana ? kana : latin;
     }
 
-    private IEnumerable<string> AssignedPhysicalButtons(InputLayer inputLayer)
+    public IEnumerable<string> AssignedPhysicalButtons(InputLayer inputLayer)
     {
         var controls=ControlsFor(inputLayer);
-        return new[]{controls.ConfirmButton,controls.CenterButton,controls.CancelButton}
-            .Concat(LayersFor(inputLayer).Select(binding=>binding.Button)).Concat(ButtonsFor(inputLayer).Keys);
+        var buttons = LayersFor(inputLayer).Select(binding=>binding.Button).Concat(ButtonsFor(inputLayer).Keys);
+        if (controls.CenterButton is {} center) buttons = buttons.Append(center);
+        return controls.CancelButton is {} cancel ? buttons.Append(cancel) : buttons;
     }
 
     private static void ValidateLayout(string label,List<GroupBinding> groups,Dictionary<Direction,string> left,
@@ -123,8 +146,36 @@ public sealed class Profile
     public Profile Copy() => FromJson(ToJson());
     public static Profile FromJson(string json)
     {
-        var profile = JsonSerializer.Deserialize<Profile>(json, JsonOptions) ?? throw new ArgumentException("設定が空です。");
-        profile.Upgrade();
+        var node = JsonNode.Parse(json);
+        string? legacyHudButton = null;
+        string? legacyPauseButton = null;
+        // Older profiles stored the experimental commit mode and the C-mode button.
+        if (node is JsonObject root)
+        {
+            if ((root["Version"]?.GetValue<int>() ?? 3) is 1 or 2 or 3)
+            {
+                legacyPauseButton = root.ContainsKey("PauseButton")
+                    ? root["PauseButton"]?.GetValue<string>() ?? throw new ArgumentException("停止ボタンが空です。")
+                    : "Plus";
+                root.Remove("PauseButton");
+            }
+            if (root["Options"] is JsonObject options)
+            {
+                options.Remove("CommitMode");
+                options.Remove("ConfirmButton");
+            }
+            if (root["LatinControls"] is JsonObject latinControls)
+                latinControls.Remove("ConfirmButton");
+            legacyHudButton = root["HudToggleButton"]?.GetValue<string>();
+            root.Remove("HudToggleButton");
+        }
+        var profile = node.Deserialize<Profile>(JsonOptions) ?? throw new ArgumentException("設定が空です。");
+        profile.Upgrade(legacyPauseButton);
+        if (legacyHudButton is not null)
+        {
+            profile.Buttons.TryAdd(legacyHudButton,HudToggleActionId);
+            profile.LatinButtons.TryAdd(legacyHudButton,HudToggleActionId);
+        }
         _ = profile.CreateEngine();
         return profile;
     }
@@ -135,14 +186,14 @@ public sealed class Profile
     public IReadOnlyDictionary<string,string> ButtonsFor(InputLayer inputLayer)=>inputLayer==InputLayer.Kana ? Buttons : LatinButtons;
     public LayerControls ControlsFor(InputLayer inputLayer)=>inputLayer==InputLayer.Kana ? new()
     {
-        ConfirmButton=Options.ConfirmButton,CenterButton=Options.CenterButton,CancelButton=Options.CancelButton,
+        CenterButton=Options.CenterButton,CancelButton=Options.CancelButton,
         OnReturnRightOnlyGroup=Options.OnReturnRightOnlyGroup,OnReturnLeftCenter=Options.OnReturnLeftCenter,
         OnReturnGroupButtonCenter=Options.OnReturnGroupButtonCenter
     } : LatinControls;
     public EngineOptions OptionsFor(InputLayer inputLayer)
     {
         var controls=ControlsFor(inputLayer);
-        return Options with {ConfirmButton=controls.ConfirmButton,CenterButton=controls.CenterButton,CancelButton=controls.CancelButton,
+        return Options with {CenterButton=controls.CenterButton,CancelButton=controls.CancelButton,
             OnReturnRightOnlyGroup=controls.OnReturnRightOnlyGroup,OnReturnLeftCenter=controls.OnReturnLeftCenter,
             OnReturnGroupButtonCenter=controls.OnReturnGroupButtonCenter};
     }
@@ -152,7 +203,7 @@ public sealed class Profile
         return id is not null && names.TryGetValue(id,out var name) ? name : "—";
     }
 
-    private void Upgrade()
+    private void Upgrade(string? legacyPauseButton)
     {
         var previousVersion=Version;
         Hud ??= new();
@@ -167,13 +218,21 @@ public sealed class Profile
         AddLatinActions(this);
         AddNumberActions(this);
         AddInputLayerActions(this);
+        AddHudToggleAction(this);
         if(previousVersion==1) AddLatinLayout(this);
-        if(previousVersion is 1 or 2) { InitializeLatinInput(this);Version=3; }
+        if(previousVersion is 1 or 2) InitializeLatinInput(this);
+        var toggleId = EnsureInputToggleAction();
+        if (legacyPauseButton != null)
+        {
+            if (!Buttons.TryAdd(legacyPauseButton,toggleId) || !LatinButtons.TryAdd(legacyPauseButton,toggleId))
+                throw new ArgumentException("旧設定の停止ボタンが他の割当てと重複しています。");
+            Version=4;
+        }
     }
 
     public static Profile Japanese()
     {
-        var p = new Profile();
+        var p = new Profile { Hud = HudSettings.DefaultDisplay() };
         void Kana(string text, string keys) => p.Actions.Add(text, new(text, keys.Select(c => c.ToString().ToUpperInvariant()).ToArray()));
         string[] rows = ["あいうえお", "かきくけこ", "さしすせそ", "たちつてと", "なにぬねの", "はひふへほ", "まみむめも", "らりるれろ",
             "がぎぐげご", "ざじずぜぞ", "だぢづでど", "ばびぶべぼ", "ぱぴぷぺぽ"];
@@ -222,11 +281,13 @@ public sealed class Profile
         AddLatinActions(p);
         AddNumberActions(p);
         AddInputLayerActions(p);
+        AddHudToggleAction(p);
         AddLatinLayout(p);
         p.Layers = [new("L", "補助"), new("R", "小文字")];
         p.Buttons = new() { ["A"]="key:Enter",["B"]="key:Backspace",["X"]="key:Escape",["Y"]="key:Space",
             ["ZL"]="key:F6",["RS"]="key:F7",["Up"]="key:Up",["Down"]="key:Down",["Left"]="key:Left",["Right"]="key:Right",
             ["Home"]="layer:toggle" };
+        p.Buttons["Plus"]=p.EnsureInputToggleAction();
         InitializeLatinInput(p);
         _ = p.CreateEngine();
         return p;
@@ -251,6 +312,22 @@ public sealed class Profile
         p.Actions.TryAdd("layer:toggle",new("英字 / かな切替",[],ActionKind.ToggleInputLayer));
         p.Actions.TryAdd("layer:latin",new("英字",[],ActionKind.SetLatinLayer));
         p.Actions.TryAdd("layer:kana",new("かな",[],ActionKind.SetKanaLayer));
+    }
+
+    private static void AddHudToggleAction(Profile p) =>
+        p.Actions.TryAdd(HudToggleActionId,new("HUDの表示 / 非表示",[],ActionKind.ToggleHud));
+
+    private string EnsureInputToggleAction()
+    {
+        // An imported profile may already use the new built-in ID for a custom action.
+        var id="input:toggle";
+        for (int suffix=2; Actions.TryGetValue(id,out var existing); suffix++)
+        {
+            if (existing.Kind==ActionKind.ToggleInput) return id;
+            id=$"input:toggle:{suffix}";
+        }
+        Actions.Add(id,new("入力の有効 / 無効",[],ActionKind.ToggleInput));
+        return id;
     }
 
     private static void AddKeyActions(Profile p)
@@ -304,7 +381,7 @@ public sealed class Profile
         p.LatinButtons=new(p.Buttons,StringComparer.Ordinal);
         p.LatinControls=new()
         {
-            ConfirmButton=p.Options.ConfirmButton,CenterButton=p.Options.CenterButton,CancelButton=p.Options.CancelButton,
+            CenterButton=p.Options.CenterButton,CancelButton=p.Options.CancelButton,
             OnReturnRightOnlyGroup=p.Options.OnReturnRightOnlyGroup,OnReturnLeftCenter=p.Options.OnReturnLeftCenter,
             OnReturnGroupButtonCenter=p.Options.OnReturnGroupButtonCenter
         };

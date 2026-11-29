@@ -2,7 +2,6 @@ namespace DualStick.Core;
 
 // Normalized coordinates: +X right, +Y down (SDL convention).
 public enum Direction { Center = -1, East, SouthEast, South, SouthWest, West, NorthWest, North, NorthEast }
-public enum CommitMode { OnDeflect, OnReturn, OnButton }
 public enum GroupMode { WhileHeld, Latched }
 public enum InputStatus { Ready, AwaitNeutral, Paused, Disconnected, InvalidSample }
 
@@ -11,15 +10,13 @@ public sealed record GroupBinding(string Id, IReadOnlyDictionary<Direction, stri
 public sealed record LayerButton(string Button, string GroupId);
 public sealed record EngineOptions
 {
-    public CommitMode CommitMode { get; init; } = CommitMode.OnReturn;
     public GroupMode GroupMode { get; init; } = GroupMode.WhileHeld;
     public double EngageRadius { get; init; } = 0.55;
     public double ReleaseRadius { get; init; } = 0.30;
     public double AngularHysteresisDegrees { get; init; } = 7;
-    public string ConfirmButton { get; init; } = "confirm";
-    public string CenterButton { get; init; } = "left-stick-click";
-    public string CancelButton { get; init; } = "cancel";
-    // B-mode-only optional gestures. Null disables right-stick-only input.
+    public string? CenterButton { get; init; } = "left-stick-click";
+    public string? CancelButton { get; init; } = "cancel";
+    // Optional gestures. Null disables right-stick-only input.
     public string? OnReturnRightOnlyGroup { get; init; }
     public bool OnReturnLeftCenter { get; init; }
     public bool OnReturnGroupButtonCenter { get; init; }
@@ -29,7 +26,12 @@ public sealed record InputFrame(double LeftX, double LeftY, double RightX, doubl
     IReadOnlySet<string> Buttons, bool Connected = true, bool Enabled = true, long ContextId = 0);
 public sealed record Emission(string ActionId, string Cause);
 public sealed record EngineResult(InputStatus Status, string? GroupId, Direction RightDirection,
-    string? Candidate, IReadOnlyList<Emission> Emissions, IReadOnlySet<string> HeldActions);
+    string? Candidate, IReadOnlyList<Emission> Emissions, IReadOnlySet<string> HeldActions)
+{
+    public Direction? GroupDirection { get; init; }
+    public Direction LeftDirection { get; init; } = Direction.Center;
+    public string? GroupButton { get; init; }
+}
 
 /// <summary>
 /// Pure state machine. Emits action IDs only; never sends OS input or accesses a controller.
@@ -50,9 +52,10 @@ public sealed class InputEngine
     private HashSet<string> previousButtons = new(StringComparer.Ordinal);
     private bool armed;
     private long? context;
-    private string? latchedGroup;
-    private string? displayedGroup;
-    private string? gestureGroup;
+    private readonly record struct GroupSelection(string Id, Direction? Direction = null, string? Button = null);
+    private GroupSelection? latchedGroup;
+    private GroupSelection? displayedGroup;
+    private GroupSelection? gestureGroup;
     private string? candidate;
     private string? leftOnlyGroup;
     private bool leftOnlyBlockedUntilNeutral;
@@ -94,8 +97,10 @@ public sealed class InputEngine
         if (options.OnReturnRightOnlyGroup is { } fallback && !this.groups.ContainsKey(fallback))
             throw new ArgumentException("Unknown right-only group.");
         var used = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var b in new[] { options.ConfirmButton, options.CenterButton, options.CancelButton }
-            .Concat(this.layerButtons.Select(b => b.Button)).Concat(this.directButtons.Keys))
+        var assigned = this.layerButtons.Select(b => b.Button).Concat(this.directButtons.Keys);
+        if (options.CenterButton is {} center) assigned = assigned.Append(center);
+        if (options.CancelButton is {} cancel) assigned = assigned.Append(cancel);
+        foreach (var b in assigned)
             if (string.IsNullOrWhiteSpace(b) || !used.Add(b))
                 throw new ArgumentException("Each physical button must have one unambiguous role.");
         if (this.directButtons.Values.Any(string.IsNullOrWhiteSpace))
@@ -133,10 +138,9 @@ public sealed class InputEngine
         currentHeldActions=directButtons.Where(binding=>frame.Buttons.Contains(binding.Key) && holdableDirectActions.Contains(binding.Value))
             .Select(binding=>binding.Value).ToHashSet(StringComparer.Ordinal);
         bool Pressed(string button) => pressedButtons.Contains(button);
-        bool cancelPressed = Pressed(options.CancelButton);
-        bool centerPressed = Pressed(options.CenterButton);
-        bool confirmPressed = Pressed(options.ConfirmButton);
-        string? stableGroup = gestureGroup ?? displayedGroup;
+        bool cancelPressed = options.CancelButton is {} cancel && Pressed(cancel);
+        bool centerPressed = options.CenterButton is {} center && Pressed(center);
+        var stableGroup = gestureGroup ?? displayedGroup;
         var previousRight = right.Current;
         var previousLeft = left.Current;
         var l = left.Update(frame.LeftX, frame.LeftY);
@@ -144,7 +148,7 @@ public sealed class InputEngine
         var active = ResolveGroup(l, frame.Buttons);
         List<Emission> emitted = [];
         string? groupButtonCenter=null;
-        if(options.CommitMode==CommitMode.OnReturn && options.OnReturnGroupButtonCenter)
+        if(options.OnReturnGroupButtonCenter)
         {
             var activeButton=layerButtons.FirstOrDefault(binding=>frame.Buttons.Contains(binding.Button));
             if(groupButtonTapButton is null && activeButton is not null && !previousButtons.Contains(activeButton.Button))
@@ -176,11 +180,11 @@ public sealed class InputEngine
         {
             // Prefer the established group: clicking a stick may move its axis in this sample.
             var group = stableGroup ?? active;
-            if (group is not null && groups[group].CenterAction is { } action)
+            if (group is {} selected && groups[selected.Id].CenterAction is { } action)
                 emitted.Add(new(action, "center-button"));
             gestureGroup = null;
             leftOnlyGroup = null;
-            if(options.CommitMode==CommitMode.OnReturn && options.OnReturnLeftCenter)
+            if(options.OnReturnLeftCenter)
                 leftOnlyBlockedUntilNeutral=true;
             candidate = null;
             displayedGroup = group;
@@ -188,7 +192,7 @@ public sealed class InputEngine
             return Result(InputStatus.Ready, emitted);
         }
 
-        if (options.CommitMode == CommitMode.OnReturn && options.OnReturnLeftCenter)
+        if (options.OnReturnLeftCenter)
         {
             if (leftOnlyBlockedUntilNeutral)
             {
@@ -212,34 +216,25 @@ public sealed class InputEngine
 
         if(groupButtonCenter is not null) emitted.Add(new(groupButtonCenter,"group-button-return"));
 
-        var startGroup = active;
-        if (startGroup is null && options.CommitMode == CommitMode.OnReturn)
-            startGroup = options.OnReturnRightOnlyGroup;
-        if (r != Direction.Center && previousRight == Direction.Center && startGroup is not null)
+        var startGroup = active ?? (options.OnReturnRightOnlyGroup is {} fallback ? new GroupSelection(fallback) : (GroupSelection?)null);
+        if (r != Direction.Center && previousRight == Direction.Center && startGroup is {} start)
         {
             leftOnlyGroup = null;
             gestureGroup = startGroup;
-            candidate = Slot(startGroup, r);
-            if (options.CommitMode == CommitMode.OnDeflect && candidate is { } action)
-                emitted.Add(new(action, "right-deflect"));
+            candidate = Slot(start.Id, r);
         }
-        else if (r != Direction.Center && gestureGroup is not null && options.CommitMode != CommitMode.OnDeflect)
-            candidate = Slot(gestureGroup, r);
+        else if (r != Direction.Center && gestureGroup is {} gesture)
+            candidate = Slot(gesture.Id, r);
 
         if (r == Direction.Center && previousRight != Direction.Center)
         {
-            if (options.CommitMode == CommitMode.OnReturn && candidate is { } action)
+            if (candidate is { } action)
                 emitted.Add(new(action, "right-return"));
             gestureGroup = null;
             candidate = null;
         }
 
         displayedGroup = gestureGroup ?? active;
-        if (options.CommitMode == CommitMode.OnButton && confirmPressed)
-        {
-            var chosen = r == Direction.Center && active is not null ? groups[active].CenterAction : candidate;
-            if (chosen is not null) emitted.Add(new(chosen, "confirm-button"));
-        }
         foreach (var b in directButtons.OrderBy(b => b.Key, StringComparer.Ordinal))
             if (Pressed(b.Key) && !holdableDirectActions.Contains(b.Value))
                 emitted.Add(new(b.Value, "direct-button"));
@@ -250,7 +245,8 @@ public sealed class InputEngine
     public void Reset()
     {
         armed = false; leftOnlyBlockedUntilNeutral = false;
-        latchedGroup = displayedGroup = gestureGroup = candidate = leftOnlyGroup = null;
+        latchedGroup = displayedGroup = gestureGroup = null;
+        candidate = leftOnlyGroup = null;
         groupButtonTapButton=groupButtonTapGroup=null;groupButtonTapBlocked=false;
         currentHeldActions.Clear();
         previousButtons.Clear();
@@ -258,19 +254,21 @@ public sealed class InputEngine
         right.Reset();
     }
 
-    private string? ResolveGroup(Direction l, IReadOnlySet<string> buttons)
+    private GroupSelection? ResolveGroup(Direction l, IReadOnlySet<string> buttons)
     {
-        string? selected = layerButtons.FirstOrDefault(b => buttons.Contains(b.Button))?.GroupId;
-        selected ??= leftBindings.GetValueOrDefault(l);
+        GroupSelection? selected = layerButtons.FirstOrDefault(b => buttons.Contains(b.Button)) is {} binding
+            ? new(binding.GroupId, Button: binding.Button)
+            : leftBindings.TryGetValue(l, out var id) ? new(id, Direction: l) : null;
         if (options.GroupMode == GroupMode.WhileHeld) return selected;
         if (selected is not null) latchedGroup = selected;
         return latchedGroup;
     }
 
     private EngineResult Result(InputStatus status, IReadOnlyList<Emission> emitted) =>
-        new(status, displayedGroup, right.Current,
-            candidate ?? (right.Current == Direction.Center && displayedGroup is not null
-                ? groups[displayedGroup].CenterAction : null), emitted,new HashSet<string>(currentHeldActions,StringComparer.Ordinal));
+        new(status, displayedGroup?.Id, right.Current,
+            candidate ?? (right.Current == Direction.Center && displayedGroup is {} shown
+                ? groups[shown.Id].CenterAction : null), emitted,new HashSet<string>(currentHeldActions,StringComparer.Ordinal))
+        { GroupDirection=displayedGroup?.Direction, GroupButton=displayedGroup?.Button, LeftDirection=left.Current };
 
     private string? Slot(string group, Direction direction) => groups[group].Slots.GetValueOrDefault(direction);
     private static bool IsDirection(Direction d) => (int)d >= 0 && (int)d < 8;
@@ -280,7 +278,7 @@ public sealed class InputEngine
 
     private static void ValidateOptions(EngineOptions o)
     {
-        if (!Enum.IsDefined(o.CommitMode) || !Enum.IsDefined(o.GroupMode)
+        if (!Enum.IsDefined(o.GroupMode)
             || !double.IsFinite(o.ReleaseRadius) || !double.IsFinite(o.EngageRadius)
             || o.ReleaseRadius < 0 || o.ReleaseRadius >= o.EngageRadius || o.EngageRadius > 1
             || !double.IsFinite(o.AngularHysteresisDegrees) || o.AngularHysteresisDegrees < 0

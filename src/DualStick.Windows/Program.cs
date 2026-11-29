@@ -21,17 +21,17 @@ internal static class Program
             catch(Exception ex) { File.WriteAllText(Path.Combine(AppContext.BaseDirectory,"device-check.txt"),"FAIL "+ex.Message);return 1; }
         }
         using var mutex=new Mutex(true,"Local\\DualStick-USB-Prototype",out bool first);
-        if(!first) { MessageBox.Show("DualStickは既に起動しています。既存の画面を使用してください。","DualStick");return 1; }
+        if(!first) { MessageBox.Show("DualStickInputは既に起動しています。既存の画面を使用してください。","DualStickInput");return 1; }
         var host=new ControllerHost();
         var ui=new Thread(()=>
         {
             try
             {
                 var app=new Application { ShutdownMode=ShutdownMode.OnMainWindowClose };
-                app.DispatcherUnhandledException+=(_,e)=> {host.Stop();MessageBox.Show("出力を停止しました："+e.Exception.Message,"DualStick");e.Handled=true;app.Shutdown(1);};
+                app.DispatcherUnhandledException+=(_,e)=> {host.Stop();MessageBox.Show("出力を停止しました："+e.Exception.Message,"DualStickInput");e.Handled=true;app.Shutdown(1);};
                 app.Run(new MainWindow(host));
             }
-            catch(Exception ex) { MessageBox.Show("起動できません："+ex.Message,"DualStick"); }
+            catch(Exception ex) { MessageBox.Show("起動できません："+ex.Message,"DualStickInput"); }
             finally { host.Stop(); }
         }) { Name="DualStick UI" };
         ui.SetApartmentState(ApartmentState.STA);ui.Start();

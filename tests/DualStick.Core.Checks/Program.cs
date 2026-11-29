@@ -6,11 +6,11 @@ static InputFrame F(double lx = 0, double ly = 0, double rx = 0, double ry = 0,
     string[]? buttons = null, bool connected = true, bool enabled = true, long context = 0) =>
     new(lx, ly, rx, ry, (buttons ?? []).ToHashSet(StringComparer.Ordinal), connected, enabled, context);
 
-static InputEngine Engine(CommitMode mode = CommitMode.OnReturn, GroupMode hold = GroupMode.WhileHeld,
-    string center = "left-stick-click", string? rightOnly = null, bool leftCenter = false, bool groupButtonCenter = false,
-    bool holdableErase = false)
+static InputEngine Engine(GroupMode hold = GroupMode.WhileHeld,
+    string? center = "left-stick-click", string? rightOnly = null, bool leftCenter = false, bool groupButtonCenter = false,
+    bool holdableErase = false, string? cancel = "cancel")
 {
-    var e = new InputEngine(new() { CommitMode = mode, GroupMode = hold, CenterButton = center,
+    var e = new InputEngine(new() { GroupMode = hold, CenterButton = center, CancelButton = cancel,
         OnReturnRightOnlyGroup = rightOnly, OnReturnLeftCenter = leftCenter,OnReturnGroupButtonCenter=groupButtonCenter },
         [new("a", new Dictionary<Direction, string> { [Direction.East] = "e", [Direction.North] = "u" }, "a"),
          new("ka", new Dictionary<Direction, string> { [Direction.East] = "ke" }, "ka")],
@@ -36,9 +36,17 @@ static void Require(bool condition, string message)
 
 var checks = new (string Name, Action Check)[]
 {
-    ("A: one emission per excursion, including direction change while held", () =>
-        Equal(Run(Engine(CommitMode.OnDeflect), F(-1,-1,1), F(-1,-1,1), F(-1,-1,0,-1),
-            F(-1,-1), F(-1,-1,1)), "e", "e")),
+    ("HUD identifies the locked group source even when inputs share an ID", () =>
+    {
+        var e=Engine(hold:GroupMode.Latched,rightOnly:"ka");
+        Require(e.Step(F(rx:1)) is {GroupId:"ka",GroupDirection:null,GroupButton:null},"Standalone source");
+        e.Step(F());
+        Require(e.Step(F(lx:-1,rx:1)) is {GroupDirection:Direction.West, GroupButton:null},"Left source");
+        Require(e.Step(F(rx:1,buttons:["layer-ka"])) is {GroupDirection:Direction.West,GroupButton:null},"Gesture changed source");
+        Require(e.Step(F(buttons:["layer-ka"])) is {GroupDirection:null,GroupButton:"layer-ka"},"Button source");
+        Require(e.Step(F()) is {GroupButton:"layer-ka"},"Latched source");
+        Require(e.Step(F(connected:false)) is {GroupId:null,GroupDirection:null,GroupButton:null},"Source survived disconnect");
+    }),
     ("B: no emission until return, then identical character can repeat", () =>
     {
         var e = Engine();
@@ -72,20 +80,16 @@ var checks = new (string Name, Action Check)[]
         Equal(Run(Engine(groupButtonCenter:true),F(buttons:["layer-ka"]),F(rx:1,buttons:["layer-ka"]),F(buttons:["layer-ka"]),F()),"ke");
         Equal(Run(Engine(groupButtonCenter:true),F(buttons:["layer-ka"]),F(-1,-1,buttons:["layer-ka"]),F(buttons:["layer-ka"]),F()));
     }),
-    ("B-only options do not change A or C modes", () =>
-    {
-        Equal(Run(Engine(CommitMode.OnDeflect,rightOnly:"ka",leftCenter:true,groupButtonCenter:true), F(rx:1), F(), F(-1,-1), F(),F(buttons:["layer-ka"]),F()));
-        Equal(Run(Engine(CommitMode.OnButton,rightOnly:"ka",leftCenter:true,groupButtonCenter:true), F(rx:1), F(buttons:["confirm"]), F(),F(buttons:["layer-ka"]),F()));
-    }),
     ("Group is captured even if left changes during the gesture", () =>
         Equal(Run(Engine(), F(-1,-1,1), F(-1,0,1), F(-1,0)), "e")),
     ("Simultaneous return of both sticks commits the captured group", () =>
         Equal(Run(Engine(), F(-1,-1,1), F()), "e")),
-    ("C: confirm edges repeat without returning the stick", () =>
-        Equal(Run(Engine(CommitMode.OnButton), F(-1,-1,1), F(-1,-1,1,buttons:["confirm"]),
-            F(-1,-1,1,buttons:["confirm"]), F(-1,-1,1), F(-1,-1,1,buttons:["confirm"])), "e", "e")),
-    ("C: confirm at center uses center slot", () =>
-        Equal(Run(Engine(CommitMode.OnButton), F(-1,-1), F(-1,-1,buttons:["confirm"])), "a")),
+    ("Unassigned former confirm button does not commit a pending candidate", () =>
+    {
+        var e = Engine();
+        Equal(Run(e, F(-1,-1,1), F(-1,-1,1,buttons:["confirm"]), F(-1,-1,1)));
+        Equal(Run(e, F(-1,-1)), "e");
+    }),
     ("Center action consumes a pending return gesture", () =>
         Equal(Run(Engine(), F(-1,-1,1), F(-1,-1,1,buttons:["left-stick-click"]), F(-1,-1)), "a")),
     ("Center action consumes a pending left-only return gesture", () =>
@@ -105,9 +109,17 @@ var checks = new (string Name, Action Check)[]
     ("Momentary group is absent after left returns", () =>
         Equal(Run(Engine(), F(-1,-1), F(), F(rx:1), F()))),
     ("Right-first movement cannot be armed by later left movement", () =>
-        Equal(Run(Engine(CommitMode.OnDeflect), F(rx:1), F(-1,-1,1), F(-1,-1), F(-1,-1,1)), "e")),
+        Equal(Run(Engine(), F(rx:1), F(-1,-1,1), F(-1,-1), F(-1,-1,1), F(-1,-1)), "e")),
     ("Unknown candidate produces no output", () =>
         Equal(Run(Engine(), F(-1,-1,-1), F(-1,-1)))),
+    ("Unassigned center button preserves stick-only center on return", () =>
+    {
+        var engine=Engine(center:null,leftCenter:true);
+        Equal(Run(engine,F(-1,-1),F(-1,-1,buttons:["left-stick-click"])));
+        Equal(Run(engine,F()),"a");
+    }),
+    ("Cleared cancel binding lets the pending gesture commit on return", () =>
+        Equal(Run(Engine(cancel:null), F(-1,-1,1), F(-1,-1,1,buttons:["cancel"]), F(-1,-1)), "e")),
     ("Cancel discards pending output and waits for neutral", () =>
         Equal(Run(Engine(), F(-1,-1,1), F(-1,-1,1,buttons:["cancel"]), F(-1,-1),
             F(), F(-1,-1,1), F()), "e")),
@@ -124,7 +136,7 @@ var checks = new (string Name, Action Check)[]
         Equal(Run(e, F()));
     }),
     ("Small center drift cannot start a gesture", () =>
-        Equal(Run(Engine(CommitMode.OnDeflect), F(-1,-1,0.2,0.2), F(-1,-1,0.1,0.1)))),
+        Equal(Run(Engine(), F(-1,-1,0.2,0.2), F(-1,-1,0.1,0.1), F(-1,-1)))),
     ("Angular boundary jitter retains the selected sector", () =>
     {
         var e = Engine(); e.Step(F(-1,-1,1));
@@ -147,7 +159,7 @@ var checks = new (string Name, Action Check)[]
     ("Conflicting button roles are rejected", () =>
     {
         bool rejected = false;
-        try { Engine(center:"confirm"); } catch (ArgumentException) { rejected = true; }
+        try { Engine(center:"cancel"); } catch (ArgumentException) { rejected = true; }
         Require(rejected, "Conflicting role was accepted.");
     }),
     ("Unknown right-only group is rejected", () =>

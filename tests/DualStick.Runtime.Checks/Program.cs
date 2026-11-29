@@ -6,9 +6,9 @@ static void Require(bool condition,string message="Assertion failed") { if(!cond
 static void Reject(Action action) { bool rejected=false;try {action();}catch(ArgumentException){rejected=true;}Require(rejected,"Invalid setting accepted"); }
 static InputFrame F(double rx=0,string[]? buttons=null,bool connected=true)=>new(-1,-1,rx,0,(buttons??[]).ToHashSet(),connected);
 static InputFrame Neutral()=>new(0,0,0,0,new HashSet<string>());
-static (InputSession Session,FakeKeyboard Keys) Session(CommitMode mode=CommitMode.OnReturn)
+static (InputSession Session,FakeKeyboard Keys) Session()
 {
-    var p=Profile.Japanese();p.Options=p.Options with {CommitMode=mode};
+    var p=Profile.Japanese();
     var keys=new FakeKeyboard();var session=new InputSession(p,new OutputWriter(keys));
     session.Start(new(1,2,0));session.Step(Neutral(),0,0,new(1,2,0),()=>new(1,2,0));return(session,keys);
 }
@@ -16,7 +16,7 @@ var checks=new (string,Action)[]
 {
     ("Default profile round trip preserves all kana and configuration",()=>
     {
-        var p=Profile.FromJson(Profile.Japanese().ToJson());Require(p.Version==3 && p.Groups.Count==12 && p.Left.Count==8 && p.LatinGroups.Count==12 && p.LatinLeft.Count==8);
+        var p=Profile.FromJson(Profile.Japanese().ToJson());Require(p.Version==4 && p.Groups.Count==12 && p.Left.Count==8 && p.LatinGroups.Count==12 && p.LatinLeft.Count==8);
         var assigned=p.Groups.SelectMany(g=>g.Slots.Values.Append(g.CenterAction!)).ToHashSet();
         foreach(var c in "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろわをんがぎぐげござじずぜぞだぢづでどばびぶべぼぱぴぷぺぽぁぃぅぇぉっゃゅょー、。") Require(assigned.Contains(c.ToString()),"Missing kana "+c);
         var latinAssigned=p.LatinGroups.SelectMany(g=>g.Slots.Values.Concat(g.CenterAction is null?[]:[g.CenterAction])).ToHashSet();
@@ -97,10 +97,12 @@ var checks=new (string,Action)[]
         node.Remove("LatinLayers");node.Remove("LatinButtons");node.Remove("LatinControls");
         var groups=node["Groups"]!.AsArray();groups.RemoveAt(groups.Count-1);groups.RemoveAt(groups.Count-1);
         node["Buttons"]!.AsObject().Remove("Home");
+        node["Buttons"]!.AsObject().Remove("Plus");
         var actions=node["Actions"]!.AsObject();
         foreach(var key in actions.Select(action=>action.Key).Where(key=>key.StartsWith("latin:") || key.StartsWith("layer:") || key.StartsWith("transform:")).ToArray()) actions.Remove(key);
         var restored=Profile.FromJson(node.ToJsonString());
-        Require(restored.Version==3 && restored.Groups.Count==12 && restored.GroupNames.Count==12 && restored.Hud.Opacity==0.92);
+        Require(restored.Version==4 && restored.Groups.Count==12 && restored.GroupNames.Count==12 && restored.Hud.Opacity==0.92);
+        Require(restored.Buttons["Plus"]=="input:toggle" && restored.LatinButtons["Plus"]=="input:toggle");
         Require(restored.LatinGroups.Count==12 && restored.LatinLeft.Count==8 && restored.Actions["layer:toggle"].Kind==ActionKind.ToggleInputLayer);
         Require(!restored.Buttons.ContainsKey("Home") && !restored.LatinButtons.ContainsKey("Home"),"Migration overwrote an existing unassigned button");
         Require(restored.Actions["transform:combined"].Kind==ActionKind.CombinedTransform);
@@ -108,14 +110,15 @@ var checks=new (string,Action)[]
     ("Version 2 profile copies its existing button and B-mode behavior into the new English controls",()=>
     {
         var p=Profile.Japanese();p.Version=2;p.Buttons["Capture"]="か";p.Layers=[new("L","記号")];
-        p.Options=p.Options with {ConfirmButton="ZR",CenterButton="LS",CancelButton="Minus",
+        p.Buttons.Remove("Plus");
+        p.Options=p.Options with {CenterButton="LS",CancelButton="Minus",
             OnReturnRightOnlyGroup="文字変換",OnReturnLeftCenter=true,OnReturnGroupButtonCenter=true};
         var node=JsonNode.Parse(p.ToJson())!.AsObject();
         node.Remove("LatinLayers");node.Remove("LatinButtons");node.Remove("LatinControls");
         var restored=Profile.FromJson(node.ToJsonString());
-        Require(restored.Version==3 && restored.LatinButtons.OrderBy(x=>x.Key).SequenceEqual(restored.Buttons.OrderBy(x=>x.Key)));
+        Require(restored.Version==4 && restored.LatinButtons.OrderBy(x=>x.Key).SequenceEqual(restored.Buttons.OrderBy(x=>x.Key)));
         Require(restored.LatinLayers.SequenceEqual(restored.Layers));
-        Require(restored.LatinControls is {ConfirmButton:"ZR",CenterButton:"LS",CancelButton:"Minus",
+        Require(restored.LatinControls is {CenterButton:"LS",CancelButton:"Minus",
             OnReturnRightOnlyGroup:"文字変換",OnReturnLeftCenter:true,OnReturnGroupButtonCenter:true});
     }),
     ("Group names, HUD settings and per-layer buttons and B-only options survive round trip",()=>
@@ -125,7 +128,7 @@ var checks=new (string,Action)[]
         p.Buttons["Capture"]="か";p.LatinButtons["Capture"]="latin:lower:z";p.LatinButtons.Remove("RS");
         p.Layers=[new("L","補助")];p.LatinLayers=[new("L","あ行")];
         p.Options=p.Options with {OnReturnRightOnlyGroup="記号",OnReturnLeftCenter=true,OnReturnGroupButtonCenter=true};
-        p.LatinControls=new(){ConfirmButton="ZR",CenterButton="RS",CancelButton="Minus",
+        p.LatinControls=new(){CenterButton="RS",CancelButton="Minus",
             OnReturnRightOnlyGroup="文字変換",OnReturnLeftCenter=false,OnReturnGroupButtonCenter=true};
         var restored=Profile.FromJson(p.ToJson());
         Require(restored.GroupLabel("あ行")=="母音" && restored.Hud.Opacity==0.61 && restored.Hud.Left==123 && restored.Hud.Top==-45);
@@ -144,16 +147,63 @@ var checks=new (string,Action)[]
         p=Profile.Japanese();p.LatinGroups.RemoveAt(0);Reject(()=>p.CreateEngine());
         p=Profile.Japanese();p.Hud.Opacity=0.2;Reject(()=>p.CreateEngine());
     }),
-    ("Reserved pause role cannot overlap",()=>{var p=Profile.Japanese();p.PauseButton="LS";Reject(()=>p.CreateEngine());}),
+    ("Power bindings are independent physical actions; same-layer role conflicts are rejected",()=>
+    {
+        var p=Profile.Japanese();
+        p.Buttons.Remove("Plus");
+        p.LatinButtons["Capture"]="input:toggle";
+        var saved=p.Copy();
+        Require(!saved.Buttons.Values.Contains("input:toggle") && saved.LatinButtons["Plus"]=="input:toggle"
+            && saved.LatinButtons["Capture"]=="input:toggle");
+        p.Buttons["LS"]="input:toggle";Reject(()=>p.CreateEngine());p.Buttons.Remove("LS");
+        p.Groups[0]=p.Groups[0] with {CenterAction="input:toggle"};Reject(()=>p.CreateEngine());
+    }),
+    ("HUD actions use per-layer buttons and migrate a legacy common binding",()=>
+    {
+        var p=Profile.Japanese();
+        var legacy=JsonNode.Parse(p.ToJson())!.AsObject();
+        legacy["Actions"]!.AsObject().Remove("hud:toggle");
+        legacy["HudToggleButton"]="Capture";
+        p=Profile.FromJson(legacy.ToJsonString());
+        Require(p.Actions["hud:toggle"].Kind==ActionKind.ToggleHud
+            && p.Buttons["Capture"]=="hud:toggle" && p.LatinButtons["Capture"]=="hud:toggle"
+            && !JsonNode.Parse(p.ToJson())!.AsObject().ContainsKey("HudToggleButton"));
+        p.LatinButtons["Capture"]="latin:lower:a";
+        p.LatinButtons["ZR"]="hud:toggle";
+        var saved=p.Copy();
+        Require(saved.Buttons["Capture"]=="hud:toggle" && !saved.Buttons.ContainsKey("ZR")
+            && saved.LatinButtons["Capture"]=="latin:lower:a" && saved.LatinButtons["ZR"]=="hud:toggle");
+        var center=p.Options.CenterButton ?? throw new Exception("Expected default center binding");
+        p.Buttons[center]="hud:toggle";
+        Reject(()=>p.CreateEngine());
+        p.Buttons.Remove(center);
+        p.Groups[0]=p.Groups[0] with {CenterAction="hud:toggle"};
+        Reject(()=>p.CreateEngine());
+    }),
     ("Unknown action reference is rejected",()=>{var p=Profile.Japanese();p.Buttons["B"]="missing";Reject(()=>p.CreateEngine());p=Profile.Japanese();p.LatinButtons["B"]="missing";Reject(()=>p.CreateEngine());}),
     ("Invalid keys and thresholds are rejected",()=>
     {var p=Profile.Japanese();p.Actions["bad"]=new("bad",["unsupported"]);Reject(()=>p.CreateEngine());p=Profile.Japanese();p.Options=p.Options with {EngageRadius=0.2};Reject(()=>p.CreateEngine());p=Profile.Japanese();Reject(()=>p.CreateEngine((InputLayer)99));}),
-    ("All three modes produce a balanced key batch",()=>
+    ("Every legacy commit mode loads as return-to-commit and preserves controller assignments",()=>
     {
-        foreach(var mode in Enum.GetValues<CommitMode>())
+        foreach(var mode in new[]{"OnDeflect","OnReturn","OnButton"})
         {
-            var(s,k)=Session(mode);s.Step(F(1),1,1,new(1,2,0),()=>new(1,2,0));
-            s.Step(mode==CommitMode.OnButton?F(1,["ZR"]):F(),2,2,new(1,2,0),()=>new(1,2,0));
+            var original=Profile.Japanese();
+            original.Buttons["Capture"]="input:toggle";original.LatinButtons["Capture"]="input:toggle";original.Buttons["Plus"]="か";
+            original.LatinButtons["Plus"]="latin:lower:z";
+            var json=JsonNode.Parse(original.ToJson())!.AsObject();
+            json["Version"]=3;json["PauseButton"]="Capture";
+            json["Buttons"]!.AsObject().Remove("Capture");json["LatinButtons"]!.AsObject().Remove("Capture");
+            json["Options"]!["CommitMode"]=mode;
+            json["Options"]!["ConfirmButton"]="ZR";
+            json["LatinControls"]!["ConfirmButton"]="ZR";
+            var migrated=Profile.FromJson(json.ToJsonString());
+            Require(migrated.ToJson()==original.ToJson(),"Legacy mode or assignments did not migrate correctly: "+mode);
+            var k=new FakeKeyboard();var s=new InputSession(migrated,new OutputWriter(k));
+            var focus=new FocusToken(1,2,0);
+            s.Start(focus);s.Step(Neutral(),0,0,focus,()=>focus);
+            s.Step(F(1),1,1,focus,()=>focus);s.Step(F(1,["ZR"]),2,2,focus,()=>focus);
+            Require(k.Events.Count==0,"Legacy mode sent input before return: "+mode);
+            s.Step(F(),3,3,focus,()=>focus);
             Require(k.Events.SequenceEqual(new[]{new KeyEvent(new(0x45),false),new KeyEvent(new(0x45),true)}),"Expected exactly E down/up for "+mode);
         }
     }),
@@ -192,17 +242,27 @@ var checks=new (string,Action)[]
         var changed=s.Step(F(buttons:["Home"]),2,2,focus,()=>focus);
         Require(s.InputLayer==InputLayer.Latin && changed.PerformedActionId=="layer:toggle" && k.Events.Count==0);
     }),
-    ("Start-wait accepts only a direct layer action and never sends an OS key",()=>
+    ("Enabling without a target allows layer switching but never queues keys",()=>
     {
         var p=Profile.Japanese();p.Buttons["Capture"]="か";
         var k=new FakeKeyboard();var s=new InputSession(p,new OutputWriter(k));
-        Require(s.StepWaitingForTarget(Neutral()) is null);
-        Require(s.StepWaitingForTarget(Neutral() with {Buttons=new HashSet<string>{"Capture"}}) is null && s.InputLayer==InputLayer.Kana);
-        s.StepWaitingForTarget(Neutral());
-        var switched=s.StepWaitingForTarget(Neutral() with {Buttons=new HashSet<string>{"Home"}});
-        Require(switched is {PerformedActionId:"layer:toggle",PerformedCause:"waiting-direct-button",Output:{Success:true,Inserted:0}}
+        long time=0;
+        SessionResult WithoutTarget(InputFrame frame)=>s.Step(frame,++time,time,default,()=>default);
+        WithoutTarget(F(buttons:["Home"]));
+        Require(!s.Running && s.InputLayer==InputLayer.Kana);
+        s.Start(default);
+        Require(s.Running);
+        WithoutTarget(Neutral());
+        Require(WithoutTarget(F(buttons:["Capture"])).Output is null && s.InputLayer==InputLayer.Kana);
+        WithoutTarget(Neutral());
+        var switched=WithoutTarget(F(buttons:["Home"]));
+        Require(switched is {PerformedActionId:"layer:toggle",Output:{Success:true,Inserted:0}}
             && s.InputLayer==InputLayer.Latin && k.Events.Count==0);
-        Require(s.StepWaitingForTarget(Neutral() with {Buttons=new HashSet<string>{"Home"}}) is null,"Held switch repeated");
+        Require(WithoutTarget(F(buttons:["Home"])).Output is null,"Held switch repeated");
+        var focus=new FocusToken(1,2,0);
+        s.Step(F(buttons:["Home"]),++time,time,focus,()=>focus);
+        s.Step(Neutral(),++time,time,focus,()=>focus);
+        Require(s.Running && s.InputLayer==InputLayer.Latin && k.Events.Count==0,"A held action leaked to the new target");
     }),
     ("The same physical button can emit different direct actions in kana and English",()=>
     {
@@ -253,9 +313,12 @@ var checks=new (string,Action)[]
         var k=new FakeKeyboard();var s=new InputSession(p,new OutputWriter(k),new(3,2));var focus=new FocusToken(1,2,0);long time=0;
         s.Start(focus);s.Step(Neutral(),time,time,focus,()=>focus);
         var started=s.Step(Neutral() with {Buttons=new HashSet<string>{"Capture"}},++time,time,focus,()=>focus);
-        s.Step(Neutral() with {Buttons=new HashSet<string>{"Capture"}},++time,time,focus,()=>focus);
+        var waiting=s.Step(Neutral() with {Buttons=new HashSet<string>{"Capture"}},++time,time,focus,()=>focus);
         var repeated=s.Step(Neutral() with {Buttons=new HashSet<string>{"Capture"}},time+=2,time,focus,()=>focus);
         Require(started.PerformedActionId=="key:Backspace" && repeated.PerformedActionId=="key:Backspace" && k.Events.Count==4);
+        string label=p.Actions["key:Backspace"].Label;
+        Require(started.PerformedLabel==label && waiting.PerformedLabel==null && repeated.PerformedLabel==label+"（長押し）",
+            "Backspace should display a hold label only once repeat starts");
         s.Step(Neutral(),++time,time,focus,()=>focus);s.Step(Neutral(),time+=10,time,focus,()=>focus);
         Require(k.Events.Count==4,"Backspace continued after release");
         s.Step(Neutral() with {Buttons=new HashSet<string>{"Capture"}},++time,time,focus,()=>focus);s.Pause();
@@ -376,8 +439,33 @@ var checks=new (string,Action)[]
     {var(s,k)=Session();s.Step(F(1),1,1,new(1,2,0),()=>new(1,2,0));s.Step(F(connected:false),2,2,new(1,2,0),()=>new(1,2,0));s.Step(F(),3,3,new(1,2,0),()=>new(1,2,0));Require(!s.Running && k.Events.Count==0);}),
     ("Pause and restart while tilted require neutral",()=>
     {var(s,k)=Session();s.Step(F(1),1,1,new(1,2,0),()=>new(1,2,0));s.Pause();s.Start(new(1,2,0));s.Step(F(),2,2,new(1,2,0),()=>new(1,2,0));Require(k.Events.Count==0);}),
-    ("Profile replacement discards pending gesture",()=>
-    {var(s,k)=Session();s.Step(F(1),1,1,new(1,2,0),()=>new(1,2,0));s.Configure(Profile.Japanese());s.Step(F(),2,2,new(1,2,0),()=>new(1,2,0));Require(!s.Running && k.Events.Count==0);}),
+    ("Profile replacement preserves power, discards pending input and resumes after neutral",()=>
+    {
+        var(s,k)=Session();var focus=new FocusToken(1,2,0);var next=Profile.Japanese();
+        s.Step(F(1),1,1,focus,()=>focus);
+        next.Buttons["Capture"]="number:3";
+        s.Configure(next);
+        s.Step(F(buttons:["Capture"]),2,2,focus,()=>focus);
+        Require(s.Running && k.Events.Count==0);
+        s.Step(Neutral(),3,3,focus,()=>focus);
+        s.Step(Neutral() with {Buttons=new HashSet<string>{"Capture"}},4,4,focus,()=>focus);
+        Require(k.Events.Count==2 && k.Events.All(e=>e.Key.Unicode=='3'));
+        s.Pause();s.Configure(next);
+        Require(!s.Running);
+    }),
+    ("Applying settings releases held Shift, preserves English and waits for release before a remapped button",()=>
+    {
+        var profile=Profile.Japanese();profile.LatinButtons["Capture"]="key:Shift";
+        var keys=new FakeKeyboard();var session=new InputSession(profile,new OutputWriter(keys));
+        var focus=new FocusToken(1,2,0);long time=0;
+        void Step(params string[] buttons) => session.Step(Neutral() with {Buttons=buttons.ToHashSet()},++time,time,focus,()=>focus);
+        session.Start(focus);Step();Step("Home");Step();Step("Capture");
+        profile.LatinButtons["Capture"]="number:3";session.Configure(profile);Step("Capture");
+        Require(session.Running && session.InputLayer==InputLayer.Latin &&
+            keys.Events.SequenceEqual(new[]{new KeyEvent(new(0x10),false),new KeyEvent(new(0x10),true)}));
+        Step();Step("Capture");
+        Require(keys.Events.Count==4 && keys.Events[^1].Key.Unicode=='3');
+    }),
     ("Stale, backwards, future and large-gap samples stop output",()=>
     {
         foreach(var pair in new[]{(1L,200L),(-1L,2L),(4L,2L),(200L,200L)})

@@ -7,10 +7,13 @@
     <Nullable>enable</Nullable>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <PlatformTarget>x64</PlatformTarget>
-    <AssemblyName>DualStick</AssemblyName>
+    <AssemblyName>DualStickInput</AssemblyName>
+    <RootNamespace>DualStick.Windows</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>DualStickInput.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
+    <Resource Include="DualStickInput.ico" />
     <ProjectReference Include="../DualStick.Runtime/DualStick.Runtime.csproj" />
     <Content Include="../../third-party/SDL3/SDL3.dll" Link="SDL3.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../third-party/SDL3/LICENSE.txt" Link="SDL3-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

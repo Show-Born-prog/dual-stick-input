@@ -1,0 +1,97 @@
+<UserControl x:Class="DualStick.Windows.AssignmentEditor"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:DualStick.Windows"
+ PreviewKeyDown="Editor_KeyDown" FontFamily="Yu Gothic UI" Foreground="#EFF4EE">
+ <UserControl.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="OrbitComboStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+  <Style x:Key="OrbitButton" TargetType="Button">
+   <Setter Property="FocusVisualStyle" Value="{DynamicResource {x:Static SystemParameters.FocusVisualStyleKey}}"/>
+   <Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Foreground" Value="#ECF3ED"/><Setter Property="Background" Value="#293932"/>
+   <Setter Property="BorderBrush" Value="#71837A"/><Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="Padding" Value="12,6"/><Setter Property="Margin" Value="0"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+    <Border x:Name="Surface" CornerRadius="5" Padding="{TemplateBinding Padding}" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+     <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+    </Border>
+    <ControlTemplate.Triggers>
+     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Surface" Property="BorderBrush" Value="#C5F58A"/></Trigger>
+     <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".5"/></Trigger>
+    </ControlTemplate.Triggers>
+   </ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Button" BasedOn="{StaticResource OrbitButton}"/>
+  <Style x:Key="DiagramButton" TargetType="Button" BasedOn="{StaticResource OrbitButton}">
+   <Setter Property="Background" Value="#172220"/><Setter Property="Padding" Value="1"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button"><Grid>
+    <Ellipse x:Name="Outline" Fill="{TemplateBinding Background}" Stroke="{TemplateBinding BorderBrush}" StrokeThickness="{Binding BorderThickness.Left, RelativeSource={RelativeSource TemplatedParent}}"/>
+    <ContentPresenter Margin="3" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </Grid><ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outline" Property="Stroke" Value="#C5F58A"/><Setter TargetName="Outline" Property="StrokeThickness" Value="3"/></Trigger>
+   </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  
+  <Style x:Key="MapHit" TargetType="Button" BasedOn="{StaticResource OrbitButton}">
+   <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/><Setter Property="Padding" Value="0"/>
+  </Style>
+  <Style TargetType="Label"><Setter Property="Foreground" Value="#F1F4ED"/><Setter Property="Padding" Value="0,0,0,5"/></Style>
+  <DataTemplate x:Key="AssignedChoice">
+   <TextBlock TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}">
+    <TextBlock.Style><Style TargetType="TextBlock">
+     <Setter Property="Text" Value="{Binding Tag,RelativeSource={RelativeSource AncestorType=ComboBox}}"/>
+     <Style.Triggers>
+      <DataTrigger Binding="{Binding Tag,RelativeSource={RelativeSource AncestorType=ComboBox}}" Value="{x:Null}"><Setter Property="Text" Value="{Binding Label}"/></DataTrigger>
+     </Style.Triggers>
+    </Style></TextBlock.Style>
+   </TextBlock>
+  </DataTemplate>
+ </ResourceDictionary></UserControl.Resources>
+ <Grid Background="#192320" ClipToBounds="True">
+  <local:ControllerPageGrid x:Name="DevicePage">
+   <Border Grid.ColumnSpan="3" VerticalAlignment="Bottom" Height="1" Background="#43534B" IsHitTestVisible="False"/>
+   <TextBlock Text="入力の割当て" VerticalAlignment="Center" Margin="4,0,0,8" FontSize="16" FontWeight="SemiBold"/>
+   <StackPanel Grid.ColumnSpan="3" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,0,8" Orientation="Horizontal">
+    <Button x:Name="Kana" Content="かな" Padding="12,4" MinHeight="34" Click="Layer_Click"/><Button x:Name="Latin" Content="英字" Padding="12,4" MinHeight="34" Margin="4,0,0,0" Click="Layer_Click"/>
+   </StackPanel>
+     <Viewbox Grid.Row="1" MaxWidth="500" Stretch="Uniform"><local:ControllerDiagram x:Name="Controller"/></Viewbox>
+     <Border Grid.Row="1" Grid.Column="2" VerticalAlignment="Center" Padding="16,0,0,0" BorderBrush="#BEDC8E" BorderThickness="2,0,0,0"><StackPanel>
+      <DockPanel Height="63"><Button x:Name="Back" DockPanel.Dock="Right" Width="26" Height="24" VerticalAlignment="Center" Padding="0" BorderThickness="0" Background="Transparent" ToolTip="選択を解除" AutomationProperties.Name="選択を解除" Click="Back_Click">
+       <Path Data="M2,2 L10,10 M10,2 L2,10" Stroke="#CFDBD2" StrokeThickness="1.5"/>
+      </Button><TextBlock x:Name="SelectedButtonName" VerticalAlignment="Center" FontSize="15"
+          AutomationProperties.LiveSetting="Polite"/></DockPanel>
+      <Label Content="割当て" Margin="0,12,0,0" Target="{Binding ElementName=AssignmentPicker}"/>
+      <ComboBox x:Name="AssignmentPicker" ItemTemplate="{StaticResource AssignedChoice}" TextSearch.TextPath="Label" SelectionChanged="Assignment_Changed" AutomationProperties.Name="割当て"/>
+      <Button x:Name="EditGroup" Content="グループを編集" Margin="0,12,0,0" HorizontalContentAlignment="Left" Click="EditGroup_Click" Visibility="Hidden"/>
+     </StackPanel></Border>
+  </local:ControllerPageGrid>
+  <Grid x:Name="Overlay" Visibility="Collapsed" Background="#88081210" KeyboardNavigation.TabNavigation="Continue">
+    <Image x:Name="PressParentPreview" Margin="12,6" MaxWidth="676" MaxHeight="470" Stretch="Fill" IsHitTestVisible="False"/>
+    <Border x:Name="Sheet" Margin="12,6" MaxWidth="676" MaxHeight="470" Padding="18,10" Background="#F321312D" BorderBrush="#74867A" BorderThickness="1" CornerRadius="18">
+     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <DockPanel VerticalAlignment="Top">
+       <Button x:Name="CloseSheet" Style="{DynamicResource PageBackButton}" Click="CloseSheet_Click"/>
+       <TextBlock x:Name="Heading" FontSize="19" FontWeight="Bold" Margin="4,0,8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+      </DockPanel>
+      <StackPanel x:Name="NamePanel" Grid.Column="1" Margin="0,0,0,2">
+       <StackPanel.RenderTransform><TranslateTransform Y="5"/></StackPanel.RenderTransform>
+       <DockPanel>
+        <Label Content="グループ名" Target="{Binding ElementName=GroupNameBox}" VerticalAlignment="Center" Padding="0,0,12,0"/>
+        <TextBox x:Name="GroupNameBox" Background="#23302B" BorderBrush="#627067" Foreground="#F1F4ED"
+                 CaretBrush="White" Padding="8,4" TextChanged="GroupName_Changed" AutomationProperties.Name="グループ名"/>
+       </DockPanel>
+       <Grid Height="18"><TextBlock x:Name="NameError" FontSize="12" Foreground="#FFBAA7" Visibility="Collapsed" AutomationProperties.LiveSetting="Polite"/></Grid>
+      </StackPanel>
+      <Button x:Name="EditPressGroup" Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Top" Content="グループを編集" Visibility="Collapsed" Click="EditPressGroup_Click"/>
+      </Grid>
+      <Grid x:Name="Dials" Grid.Row="1"><Grid.ColumnDefinitions><ColumnDefinition x:Name="LeftColumn"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Grid.Resources><Style TargetType="Viewbox"><Setter Property="Width" Value="180"/><Setter Property="Height" Value="180"/>
+        <Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Margin" Value="0,4,0,0"/></Style></Grid.Resources>
+       <Grid x:Name="LeftPane"><TextBlock VerticalAlignment="Top" Text="LS" FontWeight="SemiBold"/><Viewbox><Canvas x:Name="LeftWheel" Width="244" Height="244"/></Viewbox></Grid>
+       <Grid Grid.Column="1"><TextBlock x:Name="RightStickLabel" VerticalAlignment="Top" Text="RS" FontWeight="SemiBold"/><Viewbox><Canvas x:Name="Wheel" Width="244" Height="244"/></Viewbox></Grid>
+      </Grid>
+      <StackPanel x:Name="SlotInspector" Grid.Row="2" Margin="0,6,0,0" Orientation="Horizontal" HorizontalAlignment="Right"><Label x:Name="ActionCaption" Width="79" Target="{Binding ElementName=ActionPicker}" VerticalAlignment="Center" Padding="0"/><ComboBox x:Name="ActionPicker" Width="295" ItemTemplate="{StaticResource AssignedChoice}" SelectedValuePath="Id" TextSearch.TextPath="Label" SelectionChanged="Action_Changed"/></StackPanel>
+     </Grid>
+    </Border>
+  </Grid>
+ </Grid>
+</UserControl>

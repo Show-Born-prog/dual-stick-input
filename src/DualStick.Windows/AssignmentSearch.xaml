@@ -1,0 +1,44 @@
+<UserControl x:Class="DualStick.Windows.AssignmentSearch"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:sys="clr-namespace:System;assembly=mscorlib"
+ FontFamily="Yu Gothic UI" Foreground="#EFF4EE" Background="#23302B">
+ <DockPanel>
+  <Grid DockPanel.Dock="Top" Margin="6">
+   <TextBox x:Name="Query" AutomationProperties.Name="割当て候補を検索" Background="#192320"
+            Foreground="#EFF4EE" CaretBrush="#EFF4EE" BorderBrush="#899F8F" Padding="27,5,6,5"
+            TextChanged="Query_Changed" PreviewKeyDown="Query_KeyDown"/>
+   <Path Data="M10,6 A4,4 0 1 1 2,6 A4,4 0 1 1 10,6 M9,9 L13,13" Width="14" Height="14"
+         Stroke="#B9C9BE" StrokeThickness="1.5" HorizontalAlignment="Left" VerticalAlignment="Center"
+         Margin="8,0,0,0" IsHitTestVisible="False"/>
+  </Grid>
+  <Grid Height="218">
+   <ListBox x:Name="Results" AutomationProperties.Name="割当て候補" DisplayMemberPath="MenuLabel" Background="Transparent"
+            Foreground="#EFF4EE" BorderThickness="0" Focusable="False" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+            PreviewMouseLeftButtonUp="Result_Click">
+    <ListBox.Resources>
+     <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="OrbitScrollBarStyles.xaml"/></ResourceDictionary.MergedDictionaries>
+      <!-- WPF Track uses half the button-height resource for its minimum thumb length. -->
+      <sys:Double x:Key="{x:Static SystemParameters.VerticalScrollBarButtonHeightKey}">56</sys:Double>
+     </ResourceDictionary>
+    </ListBox.Resources>
+    <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem">
+     <Setter Property="Focusable" Value="False"/><Setter Property="Foreground" Value="#EFF4EE"/>
+     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+      <Border x:Name="Row" Background="Transparent" Padding="9,4"><ContentPresenter/></Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="#445E4B"/></Trigger>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="#394F41"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate></Setter.Value></Setter>
+    </Style></ListBox.ItemContainerStyle>
+   </ListBox>
+   <TextBlock Text="一致する候補がありません" Margin="10,6" Foreground="#B9C9BE" IsHitTestVisible="False">
+    <TextBlock.Style><Style TargetType="TextBlock"><Setter Property="Visibility" Value="Collapsed"/>
+     <Style.Triggers><DataTrigger Binding="{Binding HasItems,ElementName=Results}" Value="False"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers>
+    </Style></TextBlock.Style>
+   </TextBlock>
+  </Grid>
+ </DockPanel>
+</UserControl>
