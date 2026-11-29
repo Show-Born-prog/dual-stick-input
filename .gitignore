@@ -23,7 +23,22 @@ Thumbs.db
 *.key
 
 # Local profile captures from USB diagnosis
-/docs/device-trace-*/confirmed-profile-before-normal-launch.json
+/docs/device-trace-*/
+/docs/live-device-trace-*/
+
+# Local project notes, prototype material, and validation records
+/AGENTS.md
+/CHECKPOINT.md
+/TRYOUT.md
+/project-plan.md
+/scripts/build-prototype.ps1
+/docs/decisions.md
+/docs/status.md
+/docs/ui-interaction-review-*.md
+/docs/validation-*.md
+/docs/verification-and-prototype.md
+/docs/prototype-*.png
+/docs/smoke/
 
 # Downloaded archive; keep the verified SDL3 DLL and license
 third-party/SDL3/*.zip
