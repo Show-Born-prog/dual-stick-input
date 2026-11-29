@@ -1,6 +1,6 @@
-DualStickInput 1.0.0  |  Windows 11 x64
+DualStickInput 1.0.1  |  Windows 11 x64
 
-1. ZIPをフォルダーごと展開し、DualStickInput.exeを起動します。
+1. ZIPをすべて展開し、展開されたフォルダー内のDualStickInput.exeを起動します。
 2. コントローラーをUSBで接続し、「入力・診断」で機種名と接続状態を確認します。
 3. 上部の電源アイコンをオンにし、メモ帳などの入力欄にカーソルを置きます。
    両スティックを中央へ戻し、すべてのボタンを離します。

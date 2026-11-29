@@ -3,10 +3,12 @@ $root = Split-Path $PSScriptRoot -Parent
 $project = Join-Path $root 'src/DualStick.Windows/DualStick.Windows.csproj'
 $version = ([xml](Get-Content $project -Raw)).Project.PropertyGroup.Version
 $releaseDir = Join-Path $root 'artifacts/releases'
-$archive = Join-Path $releaseDir "DualStickInput-v$version-windows-x64.zip"
+$packageName = "DualStickInput-v$version-windows-x64"
+$archive = Join-Path $releaseDir "$packageName.zip"
 if (Test-Path -LiteralPath $archive) { throw "Archive already exists: $archive" }
 
-$stage = Join-Path $root ("artifacts/package-work/" + [Guid]::NewGuid().ToString('N'))
+$work = Join-Path $root ("artifacts/package-work/" + [Guid]::NewGuid().ToString('N'))
+$stage = Join-Path $work $packageName
 $env:DOTNET_CLI_HOME = Join-Path $root '.dotnet-cli'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 if ((Get-FileHash (Join-Path $root 'third-party/SDL3/SDL3.dll')).Hash -ne
@@ -37,7 +39,7 @@ foreach ($file in 'LICENSE','THIRD-PARTY-NOTICES.md') {
 Copy-Item -LiteralPath (Join-Path $root 'docs/quick-start.txt') -Destination (Join-Path $stage 'README.txt')
 New-Item -Path $releaseDir -ItemType Directory -Force | Out-Null
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$temporary = "$stage.zip"
-[IO.Compression.ZipFile]::CreateFromDirectory($stage, $temporary)
+$temporary = Join-Path $work "$packageName.zip"
+[IO.Compression.ZipFile]::CreateFromDirectory($stage, $temporary, [IO.Compression.CompressionLevel]::Optimal, $true)
 [IO.File]::Move($temporary, $archive)
 Get-FileHash -Algorithm SHA256 -LiteralPath $archive | Format-List
